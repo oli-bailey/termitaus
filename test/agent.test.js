@@ -152,6 +152,20 @@ test('the spawned claude points ANTHROPIC_BASE_URL at the bridge and names the t
   assert.equal(env.TERMITAUS_DIR, 'C:/data');
 });
 
+test('the spawned claude env allows the agentaus model and sets the context window', () => {
+  const previous = process.env.CLAUDE_CODE_MAX_CONTEXT_TOKENS;
+  delete process.env.CLAUDE_CODE_MAX_CONTEXT_TOKENS;
+  try {
+    const env = buildEnv({});
+    assert.equal(env.ANTHROPIC_CUSTOM_MODEL_OPTION, 'agentaus');
+    assert.equal(env.CLAUDE_CODE_MAX_CONTEXT_TOKENS, '131072');
+  } finally {
+    if (previous !== undefined) {
+      process.env.CLAUDE_CODE_MAX_CONTEXT_TOKENS = previous;
+    }
+  }
+});
+
 test('run spawns claude in the task worktree', async () => {
   /** @type {any} */
   const captured = {};
