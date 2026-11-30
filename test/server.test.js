@@ -10,7 +10,7 @@ const http = require('node:http');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'termitaus-test-'));
 process.env.TERMITAUS_DIR = dir;
 
-const { server, HOST } = require('../server.js');
+const { server, HOST, sendMessage } = require('../server.js');
 
 /** @type {number} */
 let port = 0;
@@ -67,20 +67,21 @@ function get(urlPath) {
 }
 
 /**
- * POST JSON to a path on the test server.
+ * Send a JSON request to a path on the test server.
+ * @param {string} method
  * @param {string} urlPath
- * @param {object} body
+ * @param {object} [body]
  * @returns {Promise<{ status: number, type: string, body: string }>}
  */
-function post(urlPath, body) {
+function request(method, urlPath, body) {
   return new Promise((resolve, reject) => {
-    const data = JSON.stringify(body);
+    const data = body === undefined ? '' : JSON.stringify(body);
     const req = http.request(
       {
         host: HOST,
         port,
         path: urlPath,
-        method: 'POST',
+        method,
         headers: {
           'content-type': 'application/json',
           'content-length': Buffer.byteLength(data)
@@ -106,6 +107,16 @@ function post(urlPath, body) {
     req.write(data);
     req.end();
   });
+}
+
+/**
+ * POST JSON to a path on the test server.
+ * @param {string} urlPath
+ * @param {object} body
+ * @returns {Promise<{ status: number, type: string, body: string }>}
+ */
+function post(urlPath, body) {
+  return request('POST', urlPath, body);
 }
 
 test('serves the board at /', async () => {
@@ -150,4 +161,85 @@ test('reports the activity from a task state file', async () => {
 test('diff of an unknown task is 404', async () => {
   const res = await get('/api/tasks/no-such-task/diff');
   assert.equal(res.status, 404);
+});
+
+test('chat messages queue one at a time, in order', async () => {
+  /** @type {string[]} */
+  const order = [];
+  /**
+   * @type {(task: import('../lib/types.js').Task, text: string) => Promise<void>}
+   */
+  const run = async (task, text) => {
+    order.push(`start ${text}`);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    order.push(`end ${text}`);
+  };
+  /** @type {any} */
+  const task = { slug: 'queue-test' };
+  assert.deepEqual(sendMessage({ task, text: 'one', run }), { queued: false });
+  assert.deepEqual(sendMessage({ task, text: 'two', run }), { queued: true });
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.deepEqual(order, ['start one', 'end one', 'start two', 'end two']);
+});
+
+test('PATCH updates a planned task', async () => {
+  const created = await post('/api/tasks', { title: 'Patch me', prompt: 'original prompt' });
+  const task = JSON.parse(created.body);
+  const res = await request('PATCH', `/api/tasks/${task.slug}`, { title: 'Patched', prompt: 'new prompt' });
+  assert.equal(res.status, 200);
+  const updated = JSON.parse(res.body);
+  assert.equal(updated.title, 'Patched');
+  assert.equal(updated.prompt, 'new prompt');
+});
+
+test('PATCH can update just the title', async () => {
+  const created = await post('/api/tasks', { title: 'Partial patch', prompt: 'keep this prompt' });
+  const task = JSON.parse(created.body);
+  const res = await request('PATCH', `/api/tasks/${task.slug}`, { title: 'Renamed' });
+  assert.equal(res.status, 200);
+  const updated = JSON.parse(res.body);
+  assert.equal(updated.title, 'Renamed');
+  assert.equal(updated.prompt, 'keep this prompt');
+});
+
+test('DELETE marks a planned task deleted', async () => {
+  const created = await post('/api/tasks', { title: 'Delete me', prompt: 'p' });
+  const task = JSON.parse(created.body);
+  const res = await request('DELETE', `/api/tasks/${task.slug}`);
+  assert.equal(res.status, 200);
+  const deleted = JSON.parse(res.body);
+  assert.equal(deleted.status, 'deleted');
+  assert.ok(typeof deleted.deletedAt === 'string' && deleted.deletedAt !== '');
+});
+
+test('PATCH of a task that is not planned is 409', async () => {
+  const created = await post('/api/tasks', { title: 'Running task', prompt: 'p' });
+  const task = JSON.parse(created.body);
+  const tasksFile = path.join(dir, path.basename(process.cwd()), 'tasks.json');
+  /** @type {{ slug: string, status: string }[]} */
+  const tasks = JSON.parse(fs.readFileSync(tasksFile, 'utf8'));
+  const found = tasks.find((t) => t.slug === task.slug);
+  if (found === undefined) {
+    assert.fail('task not in the store file');
+  }
+  found.status = 'building';
+  fs.writeFileSync(tasksFile, JSON.stringify(tasks));
+  const res = await request('PATCH', `/api/tasks/${task.slug}`, { title: 'New', prompt: 'new' });
+  assert.equal(res.status, 409);
+});
+
+test('DELETE of a task that is not planned is 409', async () => {
+  const created = await post('/api/tasks', { title: 'Running task 2', prompt: 'p' });
+  const task = JSON.parse(created.body);
+  const tasksFile = path.join(dir, path.basename(process.cwd()), 'tasks.json');
+  /** @type {{ slug: string, status: string }[]} */
+  const tasks = JSON.parse(fs.readFileSync(tasksFile, 'utf8'));
+  const found = tasks.find((t) => t.slug === task.slug);
+  if (found === undefined) {
+    assert.fail('task not in the store file');
+  }
+  found.status = 'building';
+  fs.writeFileSync(tasksFile, JSON.stringify(tasks));
+  const res = await request('DELETE', `/api/tasks/${task.slug}`);
+  assert.equal(res.status, 409);
 });

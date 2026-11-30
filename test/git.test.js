@@ -113,3 +113,23 @@ test('a binary file shows null added and removed counts', () => {
   assert.equal(files[0].added, null);
   assert.equal(files[0].removed, null);
 });
+
+test('a rename shows as a delete and an add', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'termitaus-test-'));
+  dirs.push(dir);
+  git(dir, ['init', '-b', 'main', '-q']);
+  git(dir, ['config', 'user.name', 'Test']);
+  git(dir, ['config', 'user.email', 'test@example.com']);
+  fs.writeFileSync(path.join(dir, 'old.txt'), 'hi\n');
+  git(dir, ['add', '-A']);
+  git(dir, ['commit', '-q', '-m', 'base']);
+  git(dir, ['checkout', '-q', '-b', 'task/diff-test']);
+  fs.renameSync(path.join(dir, 'old.txt'), path.join(dir, 'new.txt'));
+  git(dir, ['add', '-A']);
+  git(dir, ['commit', '-q', '-m', 'changes']);
+  const { files } = diff({ repoDir: dir, main: 'main', branch: 'task/diff-test' });
+  const deleted = files.find((file) => file.path === 'old.txt');
+  const added = files.find((file) => file.path === 'new.txt');
+  assert.equal(deleted?.status, 'D');
+  assert.equal(added?.status, 'A');
+});

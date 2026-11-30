@@ -337,8 +337,8 @@ const server = http.createServer(async (req, res) => {
         sendJson(res, 400, { error: 'body must be a JSON object' });
         return;
       }
-      const title = typeof input.title === 'string' ? input.title : '';
-      const prompt = typeof input.prompt === 'string' ? input.prompt : '';
+      const title = typeof input.title === 'string' ? input.title : undefined;
+      const prompt = typeof input.prompt === 'string' ? input.prompt : undefined;
       try {
         sendJson(res, 200, store.update(slug, { title, prompt }));
       } catch (err) {
