@@ -368,6 +368,21 @@ const server = http.createServer(async (req, res) => {
       }
       return;
     }
+    const diffMatch = url.pathname.match(/^\/api\/tasks\/([^/]+)\/diff$/);
+    if (req.method === 'GET' && diffMatch) {
+      const task = store.get(diffMatch[1]);
+      if (task === null) {
+        sendJson(res, 404, { error: 'no such task' });
+        return;
+      }
+      if (task.branch === null) {
+        sendJson(res, 200, { files: [], patch: '' });
+        return;
+      }
+      const config = git.readRepoConfig(process.cwd());
+      sendJson(res, 200, git.diff({ repoDir: process.cwd(), main: config.main || 'main', branch: task.branch }));
+      return;
+    }
     if (req.method === 'GET') {
       const name = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
       servePublic(res, name);
