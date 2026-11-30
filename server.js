@@ -48,6 +48,41 @@ function sendJson(res, status, data) {
   res.end(body);
 }
 
+const PUBLIC_DIR = path.join(__dirname, 'public');
+
+/**
+ * Content types for public files, by extension.
+ * @type {Record<string, string>}
+ */
+const CONTENT_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8'
+};
+
+/**
+ * Serve a file from public/ with the right content type.
+ * @param {import('node:http').ServerResponse} res
+ * @param {string} name
+ */
+function servePublic(res, name) {
+  const file = path.join(PUBLIC_DIR, name);
+  try {
+    const data = fs.readFileSync(file);
+    res.writeHead(200, {
+      'content-type': CONTENT_TYPES[path.extname(file)] ?? 'application/octet-stream',
+      'content-length': data.length
+    });
+    res.end(data);
+  } catch (err) {
+    if (typeof err === 'object' && err !== null && 'code' in err && err.code === 'ENOENT') {
+      sendJson(res, 404, { error: 'not found' });
+      return;
+    }
+    throw err;
+  }
+}
+
 const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url ?? '/', `http://${HOST}`);
@@ -121,6 +156,11 @@ const server = http.createServer(async (req, res) => {
       });
       return;
     }
+    if (req.method === 'GET') {
+      const name = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
+      servePublic(res, name);
+      return;
+    }
     sendJson(res, 404, { error: 'not found' });
   } catch (err) {
     console.error(err);
@@ -128,6 +168,10 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, HOST, () => {
-  console.log(`termitaus listening on http://${HOST}:${PORT}`);
-});
+if (require.main === module) {
+  server.listen(PORT, HOST, () => {
+    console.log(`termitaus listening on http://${HOST}:${PORT}`);
+  });
+}
+
+module.exports = { server, HOST, PORT };
