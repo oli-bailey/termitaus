@@ -729,7 +729,7 @@ async function openDiff(task) {
 /**
  * Parse a git unified diff patch into files with hunks.
  * @param {string} patch
- * @returns {{ path: string, hunks: { ctx: string, lines: (string | ?number)[][] }[] }[]}
+ * @returns {{ path: string, hunks: { ctx: string, raw: string, lines: (string | ?number)[][] }[] }[]}
  */
 function parsePatch(patch) {
   const files = [];
@@ -748,7 +748,7 @@ function parsePatch(patch) {
     if (m === null) {
       continue;
     }
-    const hunk = { ctx: m[5].trim(), lines: [] };
+    const hunk = { ctx: m[5].trim(), raw, lines: [] };
     let o = Number(m[1]);
     let n = Number(m[3]);
     for (i++; i < lines.length; i++) {
@@ -809,12 +809,11 @@ function drawFile(el) {
     table.append(colN, colN2, colC);
   }
   for (const h of x.hunks) {
-    const first = h.lines[0];
     const tr = document.createElement('tr');
     tr.className = 'hunk';
     const td = document.createElement('td');
     td.colSpan = split ? 4 : 3;
-    td.textContent = `@@ −${first[1] || first[2]} +${first[2] || first[1]} @@ ${h.ctx}`;
+    td.textContent = h.raw;
     tr.appendChild(td);
     table.appendChild(tr);
     const runs = changeRuns(h);
