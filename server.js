@@ -108,14 +108,16 @@ const server = http.createServer(async (req, res) => {
         brief: agent.brief({ slug, title: task.title, branch, worktree }),
         allowedTools: config.allowedTools || []
       });
-      const reply = await agent.run({ argv, env: agent.buildEnv(), prompt: task.prompt });
       task.status = 'building';
       task.branch = branch;
       task.folder = worktree;
       task.sessionId = sessionId;
       task.startedAt = new Date().toISOString();
       store.save(task);
-      sendJson(res, 200, { task, reply });
+      sendJson(res, 200, { task });
+      agent.run({ argv, env: agent.buildEnv(), prompt: task.prompt, cwd: worktree }).catch((err) => {
+        console.error(`agent turn for ${slug} failed`, err);
+      });
       return;
     }
     sendJson(res, 404, { error: 'not found' });

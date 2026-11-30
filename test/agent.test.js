@@ -6,7 +6,9 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const { settingsPath, settingsContents, writeSettings, brief, buildArgv, buildEnv } = require('../lib/agent.js');
+const { EventEmitter } = require('node:events');
+
+const { settingsPath, settingsContents, writeSettings, brief, buildArgv, buildEnv, run } = require('../lib/agent.js');
 
 /** @type {string[]} */
 const dirs = [];
@@ -79,4 +81,45 @@ test('a later turn resumes the session', () => {
 
 test('the spawned claude points ANTHROPIC_BASE_URL at the bridge', () => {
   assert.equal(buildEnv().ANTHROPIC_BASE_URL, 'http://127.0.0.1:8787');
+});
+
+test('run spawns claude in the task worktree', async () => {
+  /** @type {any} */
+  const captured = {};
+  const replyPromise = run({
+    argv: ['-p', '--session-id', 'abc-123'],
+    env: {},
+    prompt: 'hi',
+    cwd: 'C:/worktrees/repo/hello-world',
+    spawn: (command, argv, options) => {
+      captured.command = command;
+      captured.argv = argv;
+      captured.options = options;
+      /** @type {any} */
+      const child = new EventEmitter();
+      child.stdout = new EventEmitter();
+      child.stdin = { end: () => {} };
+      captured.child = child;
+      return child;
+    }
+  });
+  captured.child.stdout.emit('data', '{"result":"done","permission_denials":[]}');
+  captured.child.emit('close', 0);
+  const reply = await replyPromise;
+  assert.equal(captured.command, 'claude');
+  assert.equal(captured.options.cwd, 'C:/worktrees/repo/hello-world');
+  assert.deepEqual(captured.argv, ['-p', '--session-id', 'abc-123']);
+  assert.deepEqual(reply, { result: 'done', permissionDenials: [] });
+});
+
+test('the brief gives the record file paths under notes/tasks/<slug>', () => {
+  const text = brief({
+    slug: 'hello-world',
+    title: 'Hello World',
+    branch: 'task/hello-world',
+    worktree: 'C:/worktrees/repo/hello-world'
+  });
+  assert.match(text, /notes\/tasks\/hello-world\/log\.md/);
+  assert.match(text, /notes\/tasks\/hello-world\/decisions\.md/);
+  assert.match(text, /notes\/tasks\/hello-world\/prompts\.md/);
 });
