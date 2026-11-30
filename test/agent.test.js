@@ -7,6 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 
 const { EventEmitter } = require('node:events');
+const { spawnSync } = require('node:child_process');
 
 const { settingsPath, settingsContents, writeSettings, brief, buildArgv, buildEnv, run } = require('../lib/agent.js');
 
@@ -30,16 +31,51 @@ test('the settings file wires hook.js into every session event with a 10 second 
   const contents = settingsContents();
   const events = ['SessionStart', 'UserPromptSubmit', 'Stop', 'StopFailure', 'SessionEnd'];
   for (const event of events) {
-    const hook = contents.hooks[event][0];
+    const group = contents.hooks[event][0];
+    assert.equal(group.matcher, undefined);
+    assert.equal(group.hooks.length, 1);
+    const hook = group.hooks[0];
     assert.equal(hook.type, 'command');
-    assert.match(hook.command, /^node .*hook\.js$/);
+    assert.match(hook.command, /^node ".*\/hook\.js"$/);
+    assert.ok(!hook.command.includes('\\'));
     assert.equal(hook.timeout, 10);
   }
   const preToolUse = contents.hooks.PreToolUse[0];
   assert.equal(preToolUse.matcher, '.*');
-  assert.equal(preToolUse.hooks[0].type, 'command');
-  assert.match(preToolUse.hooks[0].command, /^node .*hook\.js$/);
-  assert.equal(preToolUse.hooks[0].timeout, 10);
+  assert.equal(preToolUse.hooks.length, 1);
+  const hook = preToolUse.hooks[0];
+  assert.equal(hook.type, 'command');
+  assert.match(hook.command, /^node ".*\/hook\.js"$/);
+  assert.ok(!hook.command.includes('\\'));
+  assert.equal(hook.timeout, 10);
+});
+
+test('the hook command denies a git push when run as Claude Code runs it', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'termitaus-test-'));
+  dirs.push(dir);
+  const worktree = path.join(dir, 'worktree');
+  fs.mkdirSync(worktree, { recursive: true });
+  const command = settingsContents().hooks.PreToolUse[0].hooks[0].command;
+  const result = spawnSync(command, {
+    shell: true,
+    input: JSON.stringify({
+      hook_event_name: 'PreToolUse',
+      tool_name: 'Bash',
+      tool_input: { command: 'git status && git push' },
+      cwd: worktree
+    }),
+    encoding: 'utf8',
+    env: {
+      ...process.env,
+      TERMITAUS_DIR: dir,
+      TERMITAUS_REPO: 'repo',
+      TERMITAUS_TASK: 'hello-world',
+      TERMITAUS_WORKTREE: worktree
+    }
+  });
+  assert.equal(result.status, 0);
+  assert.match(result.stdout, /"permissionDecision":"deny"/);
+  assert.match(result.stdout, /Push, or use `gh`\./);
 });
 
 test('the settings file is written as JSON at the settings path', () => {
