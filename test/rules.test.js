@@ -63,3 +63,31 @@ test('git from outside the worktree is refused, other commands are not', () => {
   assert.notEqual(breakingRule({ toolName: 'Bash', input: { command: 'git status' }, cwd: 'C:/elsewhere', worktree }), null);
   assert.equal(breakingRule({ toolName: 'Bash', input: { command: 'npm test' }, cwd: 'C:/elsewhere', worktree }), null);
 });
+
+test('a chain with a push is refused', () => {
+  assert.notEqual(breakingRule(call('Bash', { command: 'git status && git push' })), null);
+});
+
+test('a chain with gh is refused', () => {
+  assert.notEqual(breakingRule(call('Bash', { command: 'ls; gh pr create' })), null);
+});
+
+test('a pipeline with a push is refused', () => {
+  assert.notEqual(breakingRule(call('Bash', { command: 'echo hi | git push' })), null);
+});
+
+test('a push on the second line is refused', () => {
+  assert.notEqual(breakingRule(call('Bash', { command: 'git status\ngit push' })), null);
+});
+
+test('a chain without a push is allowed', () => {
+  assert.equal(breakingRule(call('Bash', { command: 'git status && git log' })), null);
+});
+
+test('a chain with a checkout is refused', () => {
+  assert.notEqual(breakingRule(call('Bash', { command: 'npm run check; git checkout main' })), null);
+});
+
+test('a quoted chain inside an echo is allowed', () => {
+  assert.equal(breakingRule(call('Bash', { command: 'echo "a && git push"' })), null);
+});
