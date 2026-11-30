@@ -146,3 +146,8 @@ test('reports the activity from a task state file', async () => {
   }
   assert.equal(found.activity, 'Bash npm test');
 });
+
+test('diff of an unknown task is 404', async () => {
+  const res = await get('/api/tasks/no-such-task/diff');
+  assert.equal(res.status, 404);
+});
