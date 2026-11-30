@@ -26,12 +26,28 @@ test('the settings file is <dataDir>/<repo>/settings/<slug>.json', () => {
   );
 });
 
+test('the settings file wires hook.js into every session event with a 10 second timeout', () => {
+  const contents = settingsContents();
+  const events = ['SessionStart', 'UserPromptSubmit', 'Stop', 'StopFailure', 'SessionEnd'];
+  for (const event of events) {
+    const hook = contents.hooks[event][0];
+    assert.equal(hook.type, 'command');
+    assert.match(hook.command, /^node .*hook\.js$/);
+    assert.equal(hook.timeout, 10);
+  }
+  const preToolUse = contents.hooks.PreToolUse[0];
+  assert.equal(preToolUse.matcher, '.*');
+  assert.equal(preToolUse.hooks[0].type, 'command');
+  assert.match(preToolUse.hooks[0].command, /^node .*hook\.js$/);
+  assert.equal(preToolUse.hooks[0].timeout, 10);
+});
+
 test('the settings file is written as JSON at the settings path', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'termitaus-test-'));
   dirs.push(dir);
   const file = path.join(dir, 'repo', 'settings', 'hello-world.json');
   writeSettings(file, settingsContents());
-  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), {});
+  assert.ok(JSON.parse(fs.readFileSync(file, 'utf8')).hooks);
 });
 
 test('the brief names the task, its branch and its worktree', () => {
@@ -44,6 +60,18 @@ test('the brief names the task, its branch and its worktree', () => {
   assert.match(text, /Hello World/);
   assert.match(text, /task\/hello-world/);
   assert.match(text, /C:\/worktrees\/repo\/hello-world/);
+});
+
+test('the brief ends with the rules from lib/rules.js', () => {
+  const text = brief({
+    slug: 'hello-world',
+    title: 'Hello World',
+    branch: 'task/hello-world',
+    worktree: 'C:/worktrees/repo/hello-world'
+  });
+  assert.match(text, /You may not:/);
+  assert.match(text, /Push, or use `gh`/);
+  assert.match(text, /Write outside its worktree/);
 });
 
 test('claude argv starts a session on agentaus with the settings and the bridge', () => {
@@ -79,8 +107,13 @@ test('a later turn resumes the session', () => {
   assert.deepEqual(argv.slice(0, 3), ['-p', '--resume', 'abc-123']);
 });
 
-test('the spawned claude points ANTHROPIC_BASE_URL at the bridge', () => {
-  assert.equal(buildEnv().ANTHROPIC_BASE_URL, 'http://127.0.0.1:8787');
+test('the spawned claude points ANTHROPIC_BASE_URL at the bridge and names the task', () => {
+  const env = buildEnv({ repoName: 'repo', slug: 'hello-world', worktree: 'C:/worktrees/repo/hello-world', dataDir: 'C:/data' });
+  assert.equal(env.ANTHROPIC_BASE_URL, 'http://127.0.0.1:8787');
+  assert.equal(env.TERMITAUS_REPO, 'repo');
+  assert.equal(env.TERMITAUS_TASK, 'hello-world');
+  assert.equal(env.TERMITAUS_WORKTREE, 'C:/worktrees/repo/hello-world');
+  assert.equal(env.TERMITAUS_DIR, 'C:/data');
 });
 
 test('run spawns claude in the task worktree', async () => {

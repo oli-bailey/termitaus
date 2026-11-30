@@ -9,6 +9,7 @@ const fs = require('node:fs');
 const { Store, StoreError } = require('./lib/store.js');
 const git = require('./lib/git.js');
 const agent = require('./lib/agent.js');
+const rules = require('./lib/rules.js');
 
 const HOST = '127.0.0.1';
 const PORT = Number(process.env.PORT || 4100);
@@ -105,7 +106,7 @@ const server = http.createServer(async (req, res) => {
       const argv = agent.buildArgv({
         sessionId,
         settings,
-        brief: agent.brief({ slug, title: task.title, branch, worktree }),
+        brief: agent.brief({ slug, title: task.title, branch, worktree, rulesText: rules.rulesText() }),
         allowedTools: config.allowedTools || []
       });
       task.status = 'building';
@@ -115,7 +116,7 @@ const server = http.createServer(async (req, res) => {
       task.startedAt = new Date().toISOString();
       store.save(task);
       sendJson(res, 200, { task });
-      agent.run({ argv, env: agent.buildEnv(), prompt: task.prompt, cwd: worktree }).catch((err) => {
+      agent.run({ argv, env: agent.buildEnv({ repoName: store.repoName, slug, worktree, dataDir }), prompt: task.prompt, cwd: worktree }).catch((err) => {
         console.error(`agent turn for ${slug} failed`, err);
       });
       return;
