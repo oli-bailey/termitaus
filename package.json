@@ -1,0 +1,12 @@
+{
+  "name": "termitaus",
+  "private": true,
+  "scripts": {
+    "check": "node --test && tsc --noEmit",
+    "start": "node server.js"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2"
+  }
+}
