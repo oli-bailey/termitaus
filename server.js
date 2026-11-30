@@ -5,7 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const fs = require('node:fs');
-const { spawnSync } = require('node:child_process');
+const { spawn } = require('node:child_process');
 
 const { Store, StoreError } = require('./lib/store.js');
 const git = require('./lib/git.js');
@@ -165,6 +165,40 @@ function sendJson(res, status, data) {
     'content-length': Buffer.byteLength(body)
   });
   res.end(body);
+}
+
+/**
+ * Run the repo check in the worktree with the async spawn, so the server keeps
+ * serving while the check runs. Kills the check after 10 minutes and reports
+ * the timeout as a failure.
+ * @param {string} command
+ * @param {string} cwd
+ * @returns {Promise<{ status: ?number, output: string }>}
+ */
+function runCheck(command, cwd) {
+  return new Promise((resolve) => {
+    const child = spawn(command, { cwd, shell: true });
+    let out = '';
+    let timedOut = false;
+    child.stdout?.on('data', (chunk) => {
+      out += String(chunk);
+    });
+    child.stderr?.on('data', (chunk) => {
+      out += String(chunk);
+    });
+    const timer = setTimeout(() => {
+      timedOut = true;
+      child.kill();
+    }, 600000);
+    child.on('error', (err) => {
+      clearTimeout(timer);
+      resolve({ status: 1, output: `${out}${err instanceof Error ? err.message : String(err)}` });
+    });
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      resolve({ status: timedOut ? 1 : code, output: timedOut ? `${out}timed out after 10 minutes` : out });
+    });
+  });
 }
 
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -404,6 +438,12 @@ const server = http.createServer(async (req, res) => {
         return;
       }
       const config = git.readRepoConfig(process.cwd());
+      const mainBranch = config.main || 'main';
+      const current = git.currentBranch({ repoDir: process.cwd() });
+      if (current !== mainBranch) {
+        sendJson(res, 409, { error: `main is on ${current}, not ${mainBranch}` });
+        return;
+      }
       if (!git.isClean({ repoDir: process.cwd() })) {
         sendJson(res, 409, { error: 'main has uncommitted changes' });
         return;
@@ -411,14 +451,8 @@ const server = http.createServer(async (req, res) => {
       const worktree = task.folder ?? '';
       const check = config.check;
       if (typeof check === 'string' && check.trim() !== '') {
-        /** @type {{ status: ?number, stdout: string, stderr: string }} */
-        let result;
-        try {
-          result = spawnSync(check, { cwd: worktree, shell: true, encoding: 'utf8', timeout: 600000 });
-        } catch (err) {
-          result = { status: 1, stdout: '', stderr: err instanceof Error ? err.message : String(err) };
-        }
-        const output = `${result.stdout ?? ''}${result.stderr ?? ''}`.slice(-4000);
+        const result = await runCheck(check, worktree);
+        const output = `${result.output ?? ''}`.slice(-4000);
         if (result.status !== 0) {
           sendJson(res, 200, {
             merged: false,

@@ -434,3 +434,14 @@ test('a dirty main is refused with 409', async () => {
   assert.match(JSON.parse(res.body).error, /uncommitted/);
   git(repoDir, ['checkout', '-q', '--', 'code.txt']);
 });
+
+test('a main checkout on another branch is refused with 409', async () => {
+  resetMain();
+  writeConfig({ main: 'main' });
+  const { slug } = await makeBuildingTask('Merge branch');
+  git(repoDir, ['checkout', '-q', '-b', 'other']);
+  const res = await post(`/api/tasks/${slug}/merge`, {});
+  assert.equal(res.status, 409);
+  assert.match(JSON.parse(res.body).error, /other/);
+  git(repoDir, ['checkout', '-q', 'main']);
+});
