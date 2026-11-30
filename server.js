@@ -5,6 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const fs = require('node:fs');
+const { spawnSync } = require('node:child_process');
 
 const { Store, StoreError } = require('./lib/store.js');
 const git = require('./lib/git.js');
@@ -384,6 +385,70 @@ const server = http.createServer(async (req, res) => {
       }
       const config = git.readRepoConfig(process.cwd());
       sendJson(res, 200, git.diff({ repoDir: process.cwd(), main: config.main || 'main', branch: task.branch }));
+      return;
+    }
+    const mergeMatch = url.pathname.match(/^\/api\/tasks\/([^/]+)\/merge$/);
+    if (req.method === 'POST' && mergeMatch) {
+      const slug = mergeMatch[1];
+      const task = store.get(slug);
+      if (task === null) {
+        sendJson(res, 404, { error: 'no such task' });
+        return;
+      }
+      if (task.status !== 'building') {
+        sendJson(res, 409, { error: 'task is not building' });
+        return;
+      }
+      if (chatState(slug).busy) {
+        sendJson(res, 409, { error: 'agent is busy' });
+        return;
+      }
+      const config = git.readRepoConfig(process.cwd());
+      if (!git.isClean({ repoDir: process.cwd() })) {
+        sendJson(res, 409, { error: 'main has uncommitted changes' });
+        return;
+      }
+      const worktree = task.folder ?? '';
+      const check = config.check;
+      if (typeof check === 'string' && check.trim() !== '') {
+        /** @type {{ status: ?number, stdout: string, stderr: string }} */
+        let result;
+        try {
+          result = spawnSync(check, { cwd: worktree, shell: true, encoding: 'utf8', timeout: 600000 });
+        } catch (err) {
+          result = { status: 1, stdout: '', stderr: err instanceof Error ? err.message : String(err) };
+        }
+        const output = `${result.stdout ?? ''}${result.stderr ?? ''}`.slice(-4000);
+        if (result.status !== 0) {
+          sendJson(res, 200, {
+            merged: false,
+            reason: 'check',
+            output,
+            draft: `The check failed. Fix it and commit, then tell me when it's ready.\n\n\`\`\`\n${output}\n\`\`\``
+          });
+          return;
+        }
+      }
+      git.commitRecords({ worktree, slug });
+      const merged = git.mergeBranch({
+        repoDir: process.cwd(),
+        branch: git.branchName(slug),
+        message: `Merge task/${slug}: ${task.title}`
+      });
+      if (!merged.ok) {
+        const list = merged.conflicts.map((file) => `- ${file}`).join('\n');
+        sendJson(res, 200, {
+          merged: false,
+          reason: 'conflict',
+          files: merged.conflicts,
+          draft: `Merging into main conflicts in these files:\n${list}\n\nMerge main into your branch, resolve the conflicts, run the check, and commit.`
+        });
+        return;
+      }
+      task.status = 'merged';
+      task.mergedAt = new Date().toISOString();
+      store.save(task);
+      sendJson(res, 200, { merged: true, commit: git.shortHead({ repoDir: process.cwd() }) });
       return;
     }
     if (req.method === 'GET') {
