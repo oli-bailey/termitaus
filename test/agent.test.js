@@ -9,7 +9,7 @@ const path = require('node:path');
 const { EventEmitter } = require('node:events');
 const { spawnSync } = require('node:child_process');
 
-const { settingsPath, settingsContents, writeSettings, brief, buildArgv, buildEnv, run } = require('../lib/agent.js');
+const { settingsPath, settingsContents, writeSettings, brief, buildArgv, buildEnv, run, transcriptPath, readTranscript } = require('../lib/agent.js');
 
 /** @type {string[]} */
 const dirs = [];
@@ -191,4 +191,28 @@ test('the brief gives the record file paths under notes/tasks/<slug>', () => {
   assert.match(text, /notes\/tasks\/hello-world\/log\.md/);
   assert.match(text, /notes\/tasks\/hello-world\/decisions\.md/);
   assert.match(text, /notes\/tasks\/hello-world\/prompts\.md/);
+});
+
+test('the transcript reads user and agent text, skipping meta, reminders and tools', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'termitaus-test-'));
+  dirs.push(dir);
+  const worktree = path.join(dir, 'worktree');
+  const file = transcriptPath({ worktree, sessionId: 'abc-123', claudeDir: dir });
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(
+    file,
+    [
+      JSON.stringify({ type: 'user', message: { role: 'user', content: 'hello there' }, timestamp: '2026-11-30T10:00:00.000Z' }),
+      JSON.stringify({ type: 'user', message: { role: 'user', content: [{ type: 'text', text: '<system-reminder>You are a helpful assistant.</system-reminder>' }] }, timestamp: '2026-11-30T10:00:01.000Z' }),
+      JSON.stringify({ type: 'user', isMeta: true, message: { role: 'user', content: 'meta text' }, timestamp: '2026-11-30T10:00:02.000Z' }),
+      JSON.stringify({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text: 'Hi! How can I help?' }] }, timestamp: '2026-11-30T10:00:03.000Z' }),
+      JSON.stringify({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'tool_use', id: '1', name: 'Bash', input: { command: 'ls' } }] }, timestamp: '2026-11-30T10:00:04.000Z' }),
+      JSON.stringify({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: '1', content: 'file.txt' }] }, timestamp: '2026-11-30T10:00:05.000Z' })
+    ].join('\n')
+  );
+  const messages = readTranscript({ worktree, sessionId: 'abc-123', claudeDir: dir });
+  assert.deepEqual(messages, [
+    { role: 'user', text: 'hello there', at: '2026-11-30T10:00:00.000Z' },
+    { role: 'agent', text: 'Hi! How can I help?', at: '2026-11-30T10:00:03.000Z' }
+  ]);
 });
