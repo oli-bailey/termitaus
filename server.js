@@ -1,13 +1,19 @@
 // @ts-check
 
 const http = require('node:http');
+const os = require('node:os');
 const path = require('node:path');
+const { randomUUID } = require('node:crypto');
+const fs = require('node:fs');
 
 const { Store, StoreError } = require('./lib/store.js');
+const git = require('./lib/git.js');
+const agent = require('./lib/agent.js');
 
 const HOST = '127.0.0.1';
 const PORT = Number(process.env.PORT || 4100);
-const store = new Store(path.basename(process.cwd()), process.env.TERMITAUS_DIR);
+const dataDir = process.env.TERMITAUS_DIR || path.join(os.homedir(), '.termitaus');
+const store = new Store(path.basename(process.cwd()), dataDir);
 
 /**
  * @param {import('node:http').IncomingMessage} req
@@ -71,6 +77,45 @@ const server = http.createServer(async (req, res) => {
         }
         throw err;
       }
+      return;
+    }
+    const startMatch = url.pathname.match(/^\/api\/tasks\/([^/]+)\/start$/);
+    if (req.method === 'POST' && startMatch) {
+      const slug = startMatch[1];
+      const task = store.get(slug);
+      if (task === null) {
+        sendJson(res, 404, { error: 'no such task' });
+        return;
+      }
+      if (task.status !== 'planned') {
+        sendJson(res, 409, { error: 'task is not planned' });
+        return;
+      }
+      const config = git.readRepoConfig(process.cwd());
+      const branch = git.branchName(slug);
+      const worktree = git.worktreePath(dataDir, store.repoName, slug);
+      const sessionId = randomUUID();
+      git.createBranchAndWorktree({ repoDir: process.cwd(), main: config.main || 'main', branch, worktree });
+      const recordDir = path.join(worktree, 'notes', 'tasks', slug);
+      fs.mkdirSync(recordDir, { recursive: true });
+      fs.writeFileSync(path.join(recordDir, 'task.md'), git.taskMarkdown(task, branch));
+      git.commitAll({ worktree, message: `task.md for ${slug}` });
+      const settings = agent.settingsPath(dataDir, store.repoName, slug);
+      agent.writeSettings(settings, agent.settingsContents());
+      const argv = agent.buildArgv({
+        sessionId,
+        settings,
+        brief: agent.brief({ slug, title: task.title, branch, worktree }),
+        allowedTools: config.allowedTools || []
+      });
+      const reply = await agent.run({ argv, env: agent.buildEnv(), prompt: task.prompt });
+      task.status = 'building';
+      task.branch = branch;
+      task.folder = worktree;
+      task.sessionId = sessionId;
+      task.startedAt = new Date().toISOString();
+      store.save(task);
+      sendJson(res, 200, { task, reply });
       return;
     }
     sendJson(res, 404, { error: 'not found' });
