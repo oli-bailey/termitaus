@@ -14,6 +14,9 @@ const promptInput = document.getElementById('prompt');
 const error = document.getElementById('error');
 const dialog = document.getElementById('newDlg');
 const addMsg = document.getElementById('addMsg');
+const popDlg = document.getElementById('popDlg');
+const popBody = document.getElementById('popBody');
+const popActs = document.getElementById('popActs');
 
 // Which pixel loader goes with which tool (the first word of the activity). Several = pick one at random.
 // Anything not listed (MCP tools, Read, etc.) gets OTHER.
@@ -112,6 +115,37 @@ function dotboxFor(activity) {
 }
 
 /**
+ * The loader box for a task's activity, kept across refreshes so its animation
+ * doesn't restart.
+ * @param {string} slug
+ * @param {string} activity
+ * @returns {HTMLElement}
+ */
+function loaderBox(slug, activity) {
+  let box = loaders.get(slug);
+  if (box === undefined) {
+    box = dotboxFor(activity);
+    loaders.set(slug, box);
+  } else {
+    const cur = box.querySelector('.pix:not(.out)');
+    const opts = PIX[String(activity || 'thinking').split(' ')[0]] || OTHER;
+    if (!opts.includes(cur?.dataset.n)) {
+      const w = pix(opts[Math.floor(Math.random() * opts.length)]);
+      box.appendChild(w);
+      if (cur !== null) {
+        w.style.opacity = 0;
+        cur.classList.add('out');
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          w.style.opacity = 1;
+        }));
+        setTimeout(() => cur.remove(), 400);
+      }
+    }
+  }
+  return box;
+}
+
+/**
  * A card for one task.
  * @param {object} task
  * @returns {HTMLElement}
@@ -144,27 +178,7 @@ function card(task) {
     const activity = document.createElement('div');
     activity.className = 'activity';
 
-    let box = loaders.get(task.slug);
-    if (box === undefined) {
-      box = dotboxFor(task.activity);
-      loaders.set(task.slug, box);
-    } else {
-      const cur = box.querySelector('.pix:not(.out)');
-      const opts = PIX[String(task.activity || 'thinking').split(' ')[0]] || OTHER;
-      if (!opts.includes(cur?.dataset.n)) {
-        const w = pix(opts[Math.floor(Math.random() * opts.length)]);
-        box.appendChild(w);
-        if (cur !== null) {
-          w.style.opacity = 0;
-          cur.classList.add('out');
-          requestAnimationFrame(() => requestAnimationFrame(() => {
-            w.style.opacity = 1;
-          }));
-          setTimeout(() => cur.remove(), 400);
-        }
-      }
-    }
-    activity.appendChild(box);
+    activity.appendChild(loaderBox(task.slug, task.activity));
 
     const text = document.createElement('span');
     text.className = 'activity';
@@ -176,15 +190,9 @@ function card(task) {
     loaders.delete(task.slug);
   }
 
-  if (task.status === 'planned') {
-    const button = document.createElement('button');
-    button.className = 'start';
-    button.textContent = 'Start';
-    button.addEventListener('click', () => {
-      start(task.slug);
-    });
-    el.appendChild(button);
-  }
+  el.addEventListener('click', () => {
+    openPop(task);
+  });
 
   return el;
 }
@@ -251,16 +259,261 @@ async function refresh() {
 }
 
 /**
- * Start a planned task.
- * @param {string} slug
+ * The open pop-up's state.
+ * @type {{ slug: string, thread: ?HTMLElement, input: ?HTMLTextAreaElement, titleInput: ?HTMLInputElement, promptInput: ?HTMLTextAreaElement, last: string, timer: ?number } | null}
  */
-async function start(slug) {
-  const res = await fetch(`/api/tasks/${encodeURIComponent(slug)}/start`, { method: 'POST' });
+let pop = null;
+
+/**
+ * Rebuild the pop-up's thread from chat data. The loader is kept across
+ * refreshes so its animation doesn't restart.
+ * @param {{ messages: { role: string, text: string, at: string }[], busy: boolean, queued: string[], activity: string }} data
+ */
+function renderThread(data) {
+  const thread = pop.thread;
+  const atBottom = thread.scrollHeight - thread.scrollTop - thread.clientHeight < 24;
+  const sig = JSON.stringify(data);
+  if (sig === pop.last) {
+    return;
+  }
+  pop.last = sig;
+  thread.replaceChildren();
+  for (const msg of data.messages) {
+    const b = document.createElement('div');
+    b.className = msg.role === 'user' ? 'bubble me' : 'bubble';
+    b.textContent = msg.text.trim();
+    thread.appendChild(b);
+  }
+  for (const text of data.queued) {
+    const b = document.createElement('div');
+    b.className = 'bubble dashboard';
+    b.textContent = text.trim();
+    thread.appendChild(b);
+  }
+  if (data.busy) {
+    const typing = document.createElement('div');
+    typing.className = 'typing';
+    typing.appendChild(loaderBox(pop.slug, data.activity));
+    const act = document.createElement('span');
+    act.className = 'activity';
+    act.textContent = data.activity;
+    typing.appendChild(act);
+    thread.appendChild(typing);
+  }
+  if (atBottom) {
+    thread.scrollTop = thread.scrollHeight;
+  }
+}
+
+/**
+ * Refresh the open pop-up's thread.
+ */
+async function refreshPop() {
+  if (pop === null) {
+    return;
+  }
+  const res = await fetch(`/api/tasks/${encodeURIComponent(pop.slug)}/chat`);
+  if (!res.ok) {
+    return;
+  }
+  const data = await res.json();
+  data.activity = 'working';
+  if (data.busy) {
+    const tasksRes = await fetch('/api/tasks');
+    if (tasksRes.ok) {
+      const tasks = await tasksRes.json();
+      const task = tasks.find((t) => t.slug === pop.slug);
+      if (task !== undefined && typeof task.activity === 'string') {
+        data.activity = task.activity;
+      }
+    }
+  }
+  renderThread(data);
+}
+
+/**
+ * Open a task's pop-up.
+ * @param {object} task
+ */
+function openPop(task) {
+  pop = { slug: task.slug, thread: null, input: null, titleInput: null, promptInput: null, last: '' };
+  popBody.replaceChildren();
+  popActs.replaceChildren();
+  if (task.status === 'planned') {
+    const formEl = document.createElement('form');
+    formEl.addEventListener('submit', (event) => {
+      event.preventDefault();
+    });
+
+    const titleField = document.createElement('div');
+    titleField.className = 'field';
+    const titleLabel = document.createElement('label');
+    titleLabel.setAttribute('for', 'popTitle');
+    titleLabel.textContent = 'Title';
+    const titleIn = document.createElement('input');
+    titleIn.id = 'popTitle';
+    titleIn.value = task.title;
+    titleField.append(titleLabel, titleIn);
+
+    const promptField = document.createElement('div');
+    promptField.className = 'field';
+    const promptLabel = document.createElement('label');
+    promptLabel.setAttribute('for', 'popPrompt');
+    promptLabel.textContent = 'Prompt';
+    const promptIn = document.createElement('textarea');
+    promptIn.id = 'popPrompt';
+    promptIn.rows = 3;
+    promptIn.value = task.prompt;
+    promptField.append(promptLabel, promptIn);
+
+    formEl.append(titleField, promptField);
+    popBody.appendChild(formEl);
+    pop.titleInput = titleIn;
+    pop.promptInput = promptIn;
+
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.textContent = 'Delete';
+    del.addEventListener('click', delTask);
+
+    const startBtn = document.createElement('button');
+    startBtn.type = 'button';
+    startBtn.className = 'primary';
+    startBtn.textContent = 'Start';
+    startBtn.addEventListener('click', startTask);
+
+    popActs.append(del, startBtn);
+  } else {
+    const head = document.createElement('div');
+    head.className = 'pophead';
+
+    const dot = document.createElement('span');
+    dot.className = `dot ${task.status}`;
+    head.appendChild(dot);
+
+    const title = document.createElement('h3');
+    title.className = 'title';
+    title.textContent = task.title;
+    head.appendChild(title);
+
+    const chat = document.createElement('div');
+    chat.className = 'chat';
+
+    const thread = document.createElement('div');
+    thread.className = 'thread';
+    chat.appendChild(thread);
+
+    const compose = document.createElement('div');
+    compose.className = 'compose';
+
+    const ta = document.createElement('textarea');
+    ta.placeholder = 'Message the agent…';
+    ta.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' && !event.shiftKey) {
+        event.preventDefault();
+        sendChat();
+      }
+    });
+    ta.addEventListener('input', () => {
+      ta.style.height = 'auto';
+      ta.style.height = `${Math.min(ta.scrollHeight, 262)}px`;
+    });
+
+    const send = document.createElement('button');
+    send.className = 'send';
+    send.textContent = 'Send';
+    send.addEventListener('click', sendChat);
+
+    compose.append(ta, send);
+    chat.append(thread, compose);
+    popBody.append(head, chat);
+
+    pop.thread = thread;
+    pop.input = ta;
+
+    refreshPop();
+    pop.timer = setInterval(refreshPop, 2000);
+  }
+  popDlg.showModal();
+  popDlg.classList.add('in');
+}
+
+/**
+ * Save the pop-up's edited title and prompt.
+ * @returns {Promise<boolean>}
+ */
+async function saveEdits() {
+  const title = pop.titleInput.value.trim();
+  const prompt = pop.promptInput.value.trim();
+  if (title === '' || prompt === '') {
+    showError('Title and prompt are required');
+    return false;
+  }
+  const res = await fetch(`/api/tasks/${encodeURIComponent(pop.slug)}`, {
+    method: 'PATCH',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ title, prompt })
+  });
+  if (!res.ok) {
+    showError(await serverError(res));
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Delete the open planned task.
+ */
+async function delTask() {
+  if (!(await saveEdits())) {
+    return;
+  }
+  const res = await fetch(`/api/tasks/${encodeURIComponent(pop.slug)}`, { method: 'DELETE' });
   if (!res.ok) {
     showError(await serverError(res));
     return;
   }
+  popDlg.close();
   refresh();
+}
+
+/**
+ * Start the open planned task.
+ */
+async function startTask() {
+  if (!(await saveEdits())) {
+    return;
+  }
+  const res = await fetch(`/api/tasks/${encodeURIComponent(pop.slug)}/start`, { method: 'POST' });
+  if (!res.ok) {
+    showError(await serverError(res));
+    return;
+  }
+  popDlg.close();
+  refresh();
+}
+
+/**
+ * Send the compose box's text.
+ */
+async function sendChat() {
+  const ta = pop.input;
+  const text = ta.value;
+  if (text.trim() === '') {
+    return;
+  }
+  ta.value = '';
+  ta.style.height = '';
+  const res = await fetch(`/api/tasks/${encodeURIComponent(pop.slug)}/chat`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ text })
+  });
+  if (!res.ok) {
+    showError(await serverError(res));
+    return;
+  }
+  refreshPop();
 }
 
 document.getElementById('newOpen').addEventListener('click', () => {
@@ -276,6 +529,22 @@ dialog.addEventListener('close', () => {
 for (const el of dialog.querySelectorAll('[data-close]')) {
   el.addEventListener('click', () => {
     dialog.close();
+  });
+}
+
+popDlg.addEventListener('close', () => {
+  popDlg.classList.remove('in');
+  if (pop !== null) {
+    if (pop.timer !== undefined) {
+      clearInterval(pop.timer);
+    }
+    pop = null;
+  }
+});
+
+for (const el of popDlg.querySelectorAll('[data-close]')) {
+  el.addEventListener('click', () => {
+    popDlg.close();
   });
 }
 

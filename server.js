@@ -35,6 +35,9 @@ function activityOf(task) {
     }
     throw err;
   }
+  if (state.working === false) {
+    return null;
+  }
   const doing = typeof state.doing === 'string' ? state.doing : '';
   if (doing.startsWith('running ')) {
     return doing.slice(8).replace(': ', ' ');
@@ -294,7 +297,7 @@ const server = http.createServer(async (req, res) => {
         const messages = task.sessionId === null
           ? []
           : agent.readTranscript({ worktree: task.folder ?? '', sessionId: task.sessionId });
-        sendJson(res, 200, { messages, busy: state.busy, queued: state.queue.length });
+        sendJson(res, 200, { messages, busy: state.busy, queued: state.queue });
         return;
       }
       if (req.method === 'POST') {

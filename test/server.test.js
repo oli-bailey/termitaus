@@ -10,7 +10,7 @@ const http = require('node:http');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'termitaus-test-'));
 process.env.TERMITAUS_DIR = dir;
 
-const { server, HOST, sendMessage } = require('../server.js');
+const { server, HOST, sendMessage, chatState } = require('../server.js');
 
 /** @type {number} */
 let port = 0;
@@ -158,6 +158,31 @@ test('reports the activity from a task state file', async () => {
   assert.equal(found.activity, 'Bash npm test');
 });
 
+test('leaves activity out when the state file is not working', async () => {
+  const created = await post('/api/tasks', { title: 'Done task', prompt: 'Run the tests' });
+  assert.equal(created.status, 201);
+  const task = JSON.parse(created.body);
+  const stateDir = path.join(dir, path.basename(process.cwd()), 'state');
+  fs.mkdirSync(stateDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(stateDir, `${task.slug}.json`),
+    JSON.stringify({
+      updatedAt: new Date().toISOString(),
+      working: false,
+      doing: 'session ended'
+    })
+  );
+  const res = await get('/api/tasks');
+  assert.equal(res.status, 200);
+  /** @type {{ slug: string, activity?: string }[]} */
+  const tasks = JSON.parse(res.body);
+  const found = tasks.find((t) => t.slug === task.slug);
+  if (found === undefined) {
+    assert.fail('task not in the list');
+  }
+  assert.equal('activity' in found, false);
+});
+
 test('diff of an unknown task is 404', async () => {
   const res = await get('/api/tasks/no-such-task/diff');
   assert.equal(res.status, 404);
@@ -180,6 +205,19 @@ test('chat messages queue one at a time, in order', async () => {
   assert.deepEqual(sendMessage({ task, text: 'two', run }), { queued: true });
   await new Promise((resolve) => setTimeout(resolve, 50));
   assert.deepEqual(order, ['start one', 'end one', 'start two', 'end two']);
+});
+
+test('GET chat returns queued messages as a list', async () => {
+  const created = await post('/api/tasks', { title: 'Queued chat', prompt: 'p' });
+  const task = JSON.parse(created.body);
+  const state = chatState(task.slug);
+  state.busy = true;
+  sendMessage({ task, text: 'first', run: async () => {} });
+  sendMessage({ task, text: 'second', run: async () => {} });
+  const res = await get(`/api/tasks/${task.slug}/chat`);
+  assert.equal(res.status, 200);
+  const data = JSON.parse(res.body);
+  assert.deepEqual(data.queued, ['first', 'second']);
 });
 
 test('PATCH updates a planned task', async () => {
