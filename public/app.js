@@ -281,13 +281,13 @@ function renderThread(data) {
   for (const msg of data.messages) {
     const b = document.createElement('div');
     b.className = msg.role === 'user' ? 'bubble me' : 'bubble';
-    b.textContent = msg.text;
+    b.textContent = msg.text.trim();
     thread.appendChild(b);
   }
   for (const text of data.queued) {
     const b = document.createElement('div');
     b.className = 'bubble dashboard';
-    b.textContent = text;
+    b.textContent = text.trim();
     thread.appendChild(b);
   }
   if (data.busy) {

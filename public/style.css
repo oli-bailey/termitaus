@@ -406,6 +406,12 @@ dialog.modal.popdlg {
   flex: none;
 }
 
+#popActs {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
 .thread {
   max-height: 486px;
   overflow: auto;
@@ -417,6 +423,7 @@ dialog.modal.popdlg {
 
 .bubble {
   max-width: 85%;
+  align-self: flex-start;
   padding: 6px 12px;
   border-radius: 10px;
   font-size: 13px;

@@ -158,6 +158,31 @@ test('reports the activity from a task state file', async () => {
   assert.equal(found.activity, 'Bash npm test');
 });
 
+test('leaves activity out when the state file is not working', async () => {
+  const created = await post('/api/tasks', { title: 'Done task', prompt: 'Run the tests' });
+  assert.equal(created.status, 201);
+  const task = JSON.parse(created.body);
+  const stateDir = path.join(dir, path.basename(process.cwd()), 'state');
+  fs.mkdirSync(stateDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(stateDir, `${task.slug}.json`),
+    JSON.stringify({
+      updatedAt: new Date().toISOString(),
+      working: false,
+      doing: 'session ended'
+    })
+  );
+  const res = await get('/api/tasks');
+  assert.equal(res.status, 200);
+  /** @type {{ slug: string, activity?: string }[]} */
+  const tasks = JSON.parse(res.body);
+  const found = tasks.find((t) => t.slug === task.slug);
+  if (found === undefined) {
+    assert.fail('task not in the list');
+  }
+  assert.equal('activity' in found, false);
+});
+
 test('diff of an unknown task is 404', async () => {
   const res = await get('/api/tasks/no-such-task/diff');
   assert.equal(res.status, 404);

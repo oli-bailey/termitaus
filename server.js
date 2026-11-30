@@ -35,6 +35,9 @@ function activityOf(task) {
     }
     throw err;
   }
+  if (state.working === false) {
+    return null;
+  }
   const doing = typeof state.doing === 'string' ? state.doing : '';
   if (doing.startsWith('running ')) {
     return doing.slice(8).replace(': ', ' ');
