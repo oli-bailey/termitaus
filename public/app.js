@@ -12,6 +12,8 @@ const form = document.getElementById('new-task');
 const titleInput = document.getElementById('title');
 const promptInput = document.getElementById('prompt');
 const error = document.getElementById('error');
+const dialog = document.getElementById('newDlg');
+const addMsg = document.getElementById('addMsg');
 
 /**
  * The server's error message from a response.
@@ -58,12 +60,21 @@ function card(task) {
   el.className = 'card';
 
   const title = document.createElement('h3');
+  title.className = 'title';
   title.textContent = task.title;
   el.appendChild(title);
 
   const pill = document.createElement('span');
   pill.className = `pill pill-${task.status}`;
-  pill.textContent = task.status;
+
+  const dot = document.createElement('span');
+  dot.className = 'dot';
+  pill.appendChild(dot);
+
+  const label = document.createElement('span');
+  label.textContent = COLUMN_TITLES[task.status];
+  pill.appendChild(label);
+
   el.appendChild(pill);
 
   const prompt = document.createElement('p');
@@ -92,18 +103,41 @@ function card(task) {
  */
 function column(status, tasks) {
   const section = document.createElement('section');
-  section.className = 'column';
+  section.className = 'col';
 
-  const heading = document.createElement('h2');
-  heading.textContent = COLUMN_TITLES[status];
-  section.appendChild(heading);
+  const head = document.createElement('div');
+  head.className = 'colhead';
 
-  const cards = document.createElement('div');
-  cards.className = 'cards';
-  for (const task of tasks) {
-    cards.appendChild(card(task));
+  const pill = document.createElement('span');
+  pill.className = `pill pill-${status}`;
+
+  const dot = document.createElement('span');
+  dot.className = 'dot';
+  pill.appendChild(dot);
+
+  head.appendChild(pill);
+
+  const name = document.createElement('span');
+  name.textContent = COLUMN_TITLES[status];
+  head.appendChild(name);
+
+  const count = document.createElement('span');
+  count.className = 'n';
+  count.textContent = String(tasks.length);
+  head.appendChild(count);
+
+  section.appendChild(head);
+
+  if (tasks.length === 0) {
+    const none = document.createElement('p');
+    none.className = 'none';
+    none.textContent = 'Nothing here';
+    section.appendChild(none);
+  } else {
+    for (const task of tasks) {
+      section.appendChild(card(task));
+    }
   }
-  section.appendChild(cards);
 
   return section;
 }
@@ -138,6 +172,22 @@ async function start(slug) {
   refresh();
 }
 
+document.getElementById('newOpen').addEventListener('click', () => {
+  addMsg.textContent = '';
+  dialog.showModal();
+  dialog.classList.add('in');
+});
+
+dialog.addEventListener('close', () => {
+  dialog.classList.remove('in');
+});
+
+for (const el of dialog.querySelectorAll('[data-close]')) {
+  el.addEventListener('click', () => {
+    dialog.close();
+  });
+}
+
 form.addEventListener('submit', async (event) => {
   event.preventDefault();
   const title = titleInput.value.trim();
@@ -151,10 +201,11 @@ form.addEventListener('submit', async (event) => {
     body: JSON.stringify({ title, prompt })
   });
   if (!res.ok) {
-    showError(await serverError(res));
+    addMsg.textContent = await serverError(res);
     return;
   }
   form.reset();
+  dialog.close();
   refresh();
 });
 
