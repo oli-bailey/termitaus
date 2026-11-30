@@ -79,3 +79,8 @@ test('serves app.js as JavaScript', async () => {
   assert.match(res.type, /^text\/javascript/);
   assert.match(res.body, /fetch/);
 });
+
+test('diff of an unknown task is 404', async () => {
+  const res = await get('/api/tasks/no-such-task/diff');
+  assert.equal(res.status, 404);
+});
