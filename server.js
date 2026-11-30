@@ -11,6 +11,8 @@ const git = require('./lib/git.js');
 const agent = require('./lib/agent.js');
 const rules = require('./lib/rules.js');
 
+/** @typedef {import('./lib/types.js').Task} Task */
+
 const HOST = '127.0.0.1';
 const PORT = Number(process.env.PORT || 4100);
 const dataDir = process.env.TERMITAUS_DIR || path.join(os.homedir(), '.termitaus');
@@ -38,6 +40,95 @@ function activityOf(task) {
     return doing.slice(8).replace(': ', ' ');
   }
   return 'thinking';
+}
+
+/**
+ * Per-task chat state: whether a turn is running and the messages waiting.
+ * @type {Map<string, { busy: boolean, queue: string[] }>}
+ */
+const chatStates = new Map();
+
+/**
+ * The chat state for a task, created on first use.
+ * @param {string} slug
+ * @returns {{ busy: boolean, queue: string[] }}
+ */
+function chatState(slug) {
+  let state = chatStates.get(slug);
+  if (state === undefined) {
+    state = { busy: false, queue: [] };
+    chatStates.set(slug, state);
+  }
+  return state;
+}
+
+/**
+ * Run one turn of a task's agent with a chat message, resuming its session.
+ * @param {Task} task
+ * @param {string} text
+ * @returns {Promise<unknown>}
+ */
+function runTurn(task, text) {
+  const config = git.readRepoConfig(process.cwd());
+  const settings = agent.settingsPath(dataDir, store.repoName, task.slug);
+  const argv = agent.buildArgv({
+    sessionId: task.sessionId ?? '',
+    settings,
+    brief: agent.brief({
+      slug: task.slug,
+      title: task.title,
+      branch: task.branch ?? '',
+      worktree: task.folder ?? '',
+      rulesText: rules.rulesText()
+    }),
+    allowedTools: config.allowedTools || [],
+    resume: true
+  });
+  return agent.run({
+    argv,
+    env: agent.buildEnv({ repoName: store.repoName, slug: task.slug, worktree: task.folder ?? '', dataDir }),
+    prompt: text,
+    cwd: task.folder ?? process.cwd()
+  });
+}
+
+/**
+ * Send a chat message to a task's agent. If a turn is already running the
+ * message waits in the queue and is sent, one at a time, when the turn ends.
+ * @param {{ task: Task, text: string, run?: (task: Task, text: string) => Promise<unknown> }} input
+ * @returns {{ queued: boolean }}
+ */
+function sendMessage({ task, text, run = runTurn }) {
+  const state = chatState(task.slug);
+  state.queue.push(text);
+  if (state.busy) {
+    return { queued: true };
+  }
+  state.busy = true;
+  pump(task, run);
+  return { queued: false };
+}
+
+/**
+ * Send the next queued message, one at a time, in order. When the queue is
+ * empty the task is no longer busy.
+ * @param {Task} task
+ * @param {(task: Task, text: string) => Promise<unknown>} run
+ */
+function pump(task, run) {
+  const state = chatState(task.slug);
+  const text = state.queue.shift();
+  if (text === undefined) {
+    state.busy = false;
+    return;
+  }
+  run(task, text)
+    .catch((err) => {
+      console.error(`agent turn for ${task.slug} failed`, err);
+    })
+    .finally(() => {
+      pump(task, run);
+    });
 }
 
 /**
@@ -179,9 +270,102 @@ const server = http.createServer(async (req, res) => {
       task.startedAt = new Date().toISOString();
       store.save(task);
       sendJson(res, 200, { task });
-      agent.run({ argv, env: agent.buildEnv({ repoName: store.repoName, slug, worktree, dataDir }), prompt: task.prompt, cwd: worktree }).catch((err) => {
-        console.error(`agent turn for ${slug} failed`, err);
-      });
+      const state = chatState(slug);
+      state.busy = true;
+      agent.run({ argv, env: agent.buildEnv({ repoName: store.repoName, slug, worktree, dataDir }), prompt: task.prompt, cwd: worktree })
+        .catch((err) => {
+          console.error(`agent turn for ${slug} failed`, err);
+        })
+        .finally(() => {
+          pump(task, runTurn);
+        });
+      return;
+    }
+    const chatMatch = url.pathname.match(/^\/api\/tasks\/([^/]+)\/chat$/);
+    if (chatMatch) {
+      const slug = chatMatch[1];
+      const task = store.get(slug);
+      if (task === null) {
+        sendJson(res, 404, { error: 'no such task' });
+        return;
+      }
+      if (req.method === 'GET') {
+        const state = chatState(slug);
+        const messages = task.sessionId === null
+          ? []
+          : agent.readTranscript({ worktree: task.folder ?? '', sessionId: task.sessionId });
+        sendJson(res, 200, { messages, busy: state.busy, queued: state.queue.length });
+        return;
+      }
+      if (req.method === 'POST') {
+        if (task.sessionId === null) {
+          sendJson(res, 409, { error: 'task has not started' });
+          return;
+        }
+        let input;
+        try {
+          input = JSON.parse(await readBody(req));
+        } catch {
+          sendJson(res, 400, { error: 'body must be JSON' });
+          return;
+        }
+        const text = typeof input === 'object' && input !== null && typeof input.text === 'string' ? input.text : '';
+        if (text.trim() === '') {
+          sendJson(res, 400, { error: 'text is required' });
+          return;
+        }
+        sendJson(res, 200, sendMessage({ task, text }));
+        return;
+      }
+    }
+    const taskMatch = url.pathname.match(/^\/api\/tasks\/([^/]+)$/);
+    if (req.method === 'PATCH' && taskMatch) {
+      const slug = taskMatch[1];
+      const task = store.get(slug);
+      if (task === null) {
+        sendJson(res, 404, { error: 'no such task' });
+        return;
+      }
+      let input;
+      try {
+        input = JSON.parse(await readBody(req));
+      } catch {
+        sendJson(res, 400, { error: 'body must be JSON' });
+        return;
+      }
+      if (typeof input !== 'object' || input === null || Array.isArray(input)) {
+        sendJson(res, 400, { error: 'body must be a JSON object' });
+        return;
+      }
+      const title = typeof input.title === 'string' ? input.title : '';
+      const prompt = typeof input.prompt === 'string' ? input.prompt : '';
+      try {
+        sendJson(res, 200, store.update(slug, { title, prompt }));
+      } catch (err) {
+        if (err instanceof StoreError) {
+          sendJson(res, 409, { error: err.message });
+          return;
+        }
+        throw err;
+      }
+      return;
+    }
+    if (req.method === 'DELETE' && taskMatch) {
+      const slug = taskMatch[1];
+      const task = store.get(slug);
+      if (task === null) {
+        sendJson(res, 404, { error: 'no such task' });
+        return;
+      }
+      try {
+        sendJson(res, 200, store.remove(slug));
+      } catch (err) {
+        if (err instanceof StoreError) {
+          sendJson(res, 409, { error: err.message });
+          return;
+        }
+        throw err;
+      }
       return;
     }
     if (req.method === 'GET') {
@@ -202,4 +386,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { server, HOST, PORT };
+module.exports = { server, HOST, PORT, sendMessage, chatState };
