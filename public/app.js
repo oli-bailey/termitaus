@@ -17,6 +17,12 @@ const addMsg = document.getElementById('addMsg');
 const popDlg = document.getElementById('popDlg');
 const popBody = document.getElementById('popBody');
 const popActs = document.getElementById('popActs');
+const diffDlg = document.getElementById('diffDlg');
+const diffTitle = document.getElementById('diffTitle');
+const diffSum = document.getElementById('diffSum');
+const diffSeg = document.getElementById('diffSeg');
+const diffFiles = document.getElementById('diffFiles');
+const diffMain = document.getElementById('diffMain');
 
 // Which pixel loader goes with which tool (the first word of the activity). Several = pick one at random.
 // Anything not listed (MCP tools, Read, etc.) gets OTHER.
@@ -431,6 +437,14 @@ function openPop(task) {
     pop.thread = thread;
     pop.input = ta;
 
+    const changes = document.createElement('button');
+    changes.type = 'button';
+    changes.textContent = 'Changes';
+    changes.addEventListener('click', () => {
+      openDiff(task);
+    });
+    popActs.appendChild(changes);
+
     refreshPop();
     pop.timer = setInterval(refreshPop, 2000);
   }
@@ -568,6 +582,472 @@ form.addEventListener('submit', async (event) => {
   dialog.close();
   refresh();
 });
+
+// ---------- Changes: a started task's diff ----------
+
+/** The open diff's state. @type {{ files: object[], patch: string } | null} */
+let diffData = null;
+
+/** Split or unified, remembered across visits. */
+let diffMode = 'split';
+try {
+  diffMode = localStorage.getItem('diffMode') || 'split';
+} catch {
+  // private mode or blocked storage: keep the default
+}
+
+/** Bumped when a diff is opened, so a slow fetch can't overwrite a newer one. */
+let diffSeq = 0;
+
+/** The status letter's class. */
+const DIFF_STATUS = { A: 'added', M: 'modified', D: 'deleted' };
+
+/**
+ * Open a task's Changes view.
+ * @param {object} task
+ */
+async function openDiff(task) {
+  const seq = ++diffSeq;
+  diffTitle.textContent = `Changes in “${task.title}”`;
+  diffSum.textContent = 'Loading…';
+  diffFiles.replaceChildren();
+  diffMain.replaceChildren();
+  diffDlg.showModal();
+  diffDlg.classList.add('in');
+  requestAnimationFrame(placeDiffSeg);
+  const res = await fetch(`/api/tasks/${encodeURIComponent(task.slug)}/diff`);
+  if (seq !== diffSeq) {
+    return; // another diff was opened meanwhile
+  }
+  if (!res.ok) {
+    diffSum.textContent = '';
+    const note = document.createElement('div');
+    note.className = 'dnote';
+    note.textContent = await serverError(res);
+    diffMain.appendChild(note);
+    return;
+  }
+  const r = await res.json();
+  diffData = { files: r.files, patch: r.patch };
+  const add = r.files.reduce((s, x) => s + (x.added || 0), 0);
+  const del = r.files.reduce((s, x) => s + (x.removed || 0), 0);
+  diffSum.replaceChildren();
+  if (r.files.length) {
+    diffSum.append(`${r.files.length} ${r.files.length === 1 ? 'file' : 'files'} changed, `);
+    const ba = document.createElement('b');
+    ba.className = 'da';
+    ba.textContent = `+${add}`;
+    const bd = document.createElement('b');
+    bd.className = 'dd';
+    bd.textContent = `−${del}`;
+    diffSum.append(ba, ' ', bd);
+  }
+  if (!r.files.length) {
+    const note = document.createElement('div');
+    note.className = 'dnote';
+    note.textContent = 'No changes yet';
+    diffMain.appendChild(note);
+    return;
+  }
+  const parsed = parsePatch(r.patch);
+  for (const x of parsed) {
+    const f = r.files.find((y) => y.path === x.path);
+    if (f !== undefined) {
+      f.hunks = x.hunks;
+    }
+  }
+  r.files.forEach((x, i) => {
+    const a = document.createElement('a');
+    a.href = '#';
+    a.dataset.i = String(i);
+    const dst = document.createElement('span');
+    dst.className = `dst ${DIFF_STATUS[x.status] || ''}`;
+    dst.textContent = x.status[0].toUpperCase();
+    const nm = document.createElement('span');
+    nm.className = 'nm';
+    nm.textContent = x.path;
+    const count = document.createElement('span');
+    count.className = 'dcount';
+    const ba = document.createElement('b');
+    ba.className = 'da';
+    ba.textContent = `+${x.added || 0}`;
+    const bd = document.createElement('b');
+    bd.className = 'dd';
+    bd.textContent = `−${x.removed || 0}`;
+    count.append(ba, ' ', bd);
+    a.append(dst, nm, count);
+    diffFiles.appendChild(a);
+
+    const sec = document.createElement('section');
+    sec.className = 'dfile';
+    sec.dataset.i = String(i);
+    const head = document.createElement('div');
+    head.className = 'dhead';
+    head.dataset.fold = '';
+    const chev = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    chev.classList.add('chev');
+    chev.setAttribute('viewBox', '0 0 16 16');
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', 'M4 6l4 4 4-4');
+    path.setAttribute('fill', 'none');
+    path.setAttribute('stroke', 'currentColor');
+    path.setAttribute('stroke-width', '1.8');
+    path.setAttribute('stroke-linecap', 'round');
+    path.setAttribute('stroke-linejoin', 'round');
+    chev.appendChild(path);
+    const dst2 = document.createElement('span');
+    dst2.className = `dst ${DIFF_STATUS[x.status] || ''}`;
+    dst2.textContent = x.status[0].toUpperCase();
+    const p = document.createElement('span');
+    p.className = 'p';
+    p.textContent = x.path;
+    const grow = document.createElement('span');
+    grow.className = 'grow';
+    const count2 = document.createElement('span');
+    count2.className = 'dcount';
+    const ba2 = document.createElement('b');
+    ba2.className = 'da';
+    ba2.textContent = `+${x.added || 0}`;
+    const bd2 = document.createElement('b');
+    bd2.className = 'dd';
+    bd2.textContent = `−${x.removed || 0}`;
+    count2.append(ba2, ' ', bd2);
+    head.append(chev, dst2, p, grow, count2);
+    const body = document.createElement('div');
+    body.className = 'dbody';
+    sec.append(head, body);
+    if (!x.hunks || !x.hunks.length) {
+      sec.classList.add('shut');
+    }
+    diffMain.appendChild(sec);
+    if (!sec.classList.contains('shut')) {
+      drawFile(sec);
+    }
+  });
+}
+
+/**
+ * Parse a git unified diff patch into files with hunks.
+ * @param {string} patch
+ * @returns {{ path: string, hunks: { ctx: string, raw: string, lines: (string | ?number)[][] }[] }[]}
+ */
+function parsePatch(patch) {
+  const files = [];
+  const lines = patch.split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    const raw = lines[i];
+    if (raw.startsWith('diff --git ')) {
+      files.push({ path: raw.slice('diff --git '.length).split(' b/')[0].slice(2), hunks: [] });
+      continue;
+    }
+    const cur = files[files.length - 1];
+    if (cur === undefined || !raw.startsWith('@@ ')) {
+      continue;
+    }
+    const m = raw.match(/^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(.*)$/);
+    if (m === null) {
+      continue;
+    }
+    const hunk = { ctx: m[5].trim(), raw, lines: [] };
+    let o = Number(m[1]);
+    let n = Number(m[3]);
+    for (i++; i < lines.length; i++) {
+      const l = lines[i];
+      if (l.startsWith('diff --git ') || l.startsWith('@@ ')) {
+        i--;
+        break;
+      }
+      if (l.startsWith('\\')) {
+        hunk.lines.push([' ', o, n, l.slice(1)]);
+        o++;
+        n++;
+      } else if (l.startsWith('-')) {
+        hunk.lines.push(['-', o, null, l.slice(1)]);
+        o++;
+      } else if (l.startsWith('+')) {
+        hunk.lines.push(['+', null, n, l.slice(1)]);
+        n++;
+      } else if (l.startsWith(' ')) {
+        hunk.lines.push([' ', o, n, l.slice(1)]);
+        o++;
+        n++;
+      } else {
+        break;
+      }
+    }
+    cur.hunks.push(hunk);
+  }
+  return files;
+}
+
+/**
+ * One file's lines, drawn when it's first opened (and again for Split/Unified).
+ * @param {HTMLElement} el
+ */
+function drawFile(el) {
+  const x = diffData.files[el.dataset.i];
+  const body = el.querySelector('.dbody');
+  if (!x.hunks || !x.hunks.length) {
+    const note = document.createElement('div');
+    note.className = 'dnote';
+    note.textContent = 'No changes to its lines';
+    body.replaceChildren(note);
+    return;
+  }
+  const split = diffMode === 'split' && innerWidth > 900; // narrower is too tight to sit side by side
+  const table = document.createElement('table');
+  table.className = `dt ${split ? 'split' : 'unified'}`;
+  const colN = document.createElement('col');
+  colN.className = 'n';
+  const colC = document.createElement('col');
+  const colN2 = document.createElement('col');
+  colN2.className = 'n';
+  const colC2 = document.createElement('col');
+  if (split) {
+    table.append(colN, colC, colN2, colC2);
+  } else {
+    table.append(colN, colN2, colC);
+  }
+  for (const h of x.hunks) {
+    const tr = document.createElement('tr');
+    tr.className = 'hunk';
+    const td = document.createElement('td');
+    td.colSpan = split ? 4 : 3;
+    td.textContent = h.raw;
+    tr.appendChild(td);
+    table.appendChild(tr);
+    const runs = changeRuns(h);
+    const words = [];
+    for (const rs of runs) {
+      for (const [d, a, same] of rs) {
+        if (same) {
+          words[d] = same[0];
+          words[a] = same[1];
+        }
+      }
+    }
+    if (!split) {
+      h.lines.forEach((l, i) => {
+        const k = l[0] === '+' ? 'add' : l[0] === '-' ? 'del' : '';
+        const tr2 = document.createElement('tr');
+        tr2.append(num(k, l[1]), num(k, l[2]), cell(k, l[3], words[i]));
+        table.appendChild(tr2);
+      });
+      continue;
+    }
+    // Split: context on both sides; a run of removed lines sits beside the added lines that follow it.
+    for (let i = 0, r = 0; i < h.lines.length;) {
+      if (h.lines[i][0] === ' ') {
+        const l = h.lines[i];
+        const tr2 = document.createElement('tr');
+        tr2.append(num('', l[1]), cell('', l[3]), num('', l[2]), cell('', l[3]));
+        table.appendChild(tr2);
+        i++;
+        continue;
+      }
+      const run = runs[r++];
+      i = Math.max(...run.flat().filter((n) => typeof n === 'number')) + 1;
+      for (const [d, a] of run) {
+        const tr2 = document.createElement('tr');
+        if (d === undefined) {
+          tr2.append(emptyNum(), emptyCell());
+        } else {
+          tr2.append(num('del', h.lines[d][1]), cell('del', h.lines[d][3], words[d]));
+        }
+        if (a === undefined) {
+          tr2.append(emptyNum(), emptyCell());
+        } else {
+          tr2.append(num('add', h.lines[a][2]), cell('add', h.lines[a][3], words[a]));
+        }
+        table.appendChild(tr2);
+      }
+    }
+  }
+  body.replaceChildren(table);
+  markWords(body);
+}
+
+/**
+ * A line-number cell.
+ * @param {string} cls
+ * @param {?number} n
+ * @returns {HTMLTableCellElement}
+ */
+function num(cls, n) {
+  const td = document.createElement('td');
+  td.className = `n ${cls}`;
+  td.textContent = n || '';
+  return td;
+}
+
+/**
+ * A code cell.
+ * @param {string} cls
+ * @param {string} text
+ * @param {?string} w
+ * @returns {HTMLTableCellElement}
+ */
+function cell(cls, text, w) {
+  const td = document.createElement('td');
+  td.className = `c ${cls}`;
+  td.textContent = text;
+  if (w) {
+    td.dataset.w = w;
+  }
+  return td;
+}
+
+/**
+ * An empty line-number cell, for the side of a split pair that has no line.
+ * @returns {HTMLTableCellElement}
+ */
+function emptyNum() {
+  const td = document.createElement('td');
+  td.className = 'n e';
+  return td;
+}
+
+/**
+ * An empty code cell, for the side of a split pair that has no line.
+ * @returns {HTMLTableCellElement}
+ */
+function emptyCell() {
+  const td = document.createElement('td');
+  td.className = 'c e';
+  return td;
+}
+
+// Each run of removed lines and the added lines after it, as rows of
+// [removed, added, same]. A removed line sits beside the added line it most
+// resembles (most shared start and end), and `same` then holds the changed
+// part of each, "start,end", widened to whole words. Lines that don't
+// resemble anything are zipped side by side in order, as GitHub does.
+function changeRuns(h) {
+  const L = h.lines, runs = [];
+  for (let i = 0; i < L.length;) {
+    if (L[i][0] === ' ') { i++; continue; }
+    const dels = []; while (i < L.length && L[i][0] === '-') dels.push(i++);
+    const adds = []; while (i < L.length && L[i][0] === '+') adds.push(i++);
+    const rows = []; let ai = 0, pend = [];
+    const flush = (upto) => { const pa = adds.slice(ai, upto); for (let k = 0; k < Math.max(pend.length, pa.length); k++) rows.push([pend[k], pa[k]]); pend = []; ai = upto; };
+    // best match is a scan of every later added line, so a huge rewritten block (>200x200) just zips in order
+    const look = dels.length * adds.length <= 40000;
+    for (const d of dels) {
+      let best = -1, bs = 0, bc = null;
+      if (look) for (let k = ai; k < adds.length; k++) { const c = common(L[d][3], L[adds[k]][3]); if (c.score > bs) { bs = c.score; best = k; bc = c; } }
+      if (bs >= 0.5) { flush(best); rows.push([d, adds[best], bc.marks]); ai = best + 1; } else pend.push(d);
+    }
+    flush(adds.length);
+    runs.push(rows);
+  }
+  return runs;
+}
+
+function common(a, b) {
+  let s = 0; while (s < a.length && s < b.length && a[s] === b[s]) s++;
+  let e = 0; while (e < a.length - s && e < b.length - s && a[a.length - 1 - e] === b[b.length - 1 - e]) e++;
+  const score = (s + e) / Math.max(a.length, b.length, 1);
+  // Widen to whole words: only when the cut is inside a word.
+  const w = (c) => /\w/.test(c || '');
+  while (s > 0 && w(a[s - 1]) && (w(a[s]) || w(b[s]))) s--;
+  while (e > 0 && w(a[a.length - e]) && (w(a[a.length - e - 1]) || w(b[b.length - e - 1]))) e--;
+  // Only whitespace or nothing changed, or nothing left in common: no marks.
+  const marks = s + e >= 4 && !(a.length === b.length && a.length === s + e) ? [`${s},${a.length - e}`, `${s},${b.length - e}`] : null;
+  return { score, marks };
+}
+
+// Marks changed words with the CSS Custom Highlight API: ranges over the text,
+// so the syntax colours' spans are left alone.
+const hiAdd = window.Highlight && new Highlight(), hiDel = window.Highlight && new Highlight();
+if (hiAdd) { CSS.highlights.set('dadd', hiAdd); CSS.highlights.set('ddel', hiDel); }
+function markWords(body) {
+  if (!hiAdd) return;
+  for (const td of body.querySelectorAll('td[data-w]')) {
+    const [s, e] = td.dataset.w.split(',').map(Number); if (e <= s) continue;
+    const r = new Range(), walk = document.createTreeWalker(td, NodeFilter.SHOW_TEXT);
+    let at = 0, n, set = 0;
+    while ((n = walk.nextNode()) && set < 2) {
+      const len = n.data.length;
+      if (!set && s <= at + len) { r.setStart(n, s - at); set = 1; }
+      if (set === 1 && e <= at + len) { r.setEnd(n, e - at); set = 2; }
+      at += len;
+    }
+    if (set === 2) (td.classList.contains('add') ? hiAdd : hiDel).add(r);
+  }
+}
+
+/**
+ * Slide the segmented control's thumb under the chosen mode.
+ */
+function placeDiffSeg() {
+  const on = diffSeg.querySelector(`[data-val="${diffMode}"]`);
+  const thumb = diffSeg.querySelector('.thumb');
+  if (on === null) {
+    return;
+  }
+  thumb.style.left = `${on.offsetLeft}px`;
+  thumb.style.width = `${on.offsetWidth}px`;
+  for (const b of diffSeg.querySelectorAll('button')) {
+    b.classList.toggle('on', b === on);
+  }
+}
+
+diffFiles.addEventListener('click', (e) => {
+  const a = e.target.closest('a[data-i]');
+  if (a === null) {
+    return;
+  }
+  e.preventDefault();
+  const el = diffMain.querySelector(`.dfile[data-i="${a.dataset.i}"]`);
+  if (el !== null && el.classList.contains('shut')) {
+    el.classList.remove('shut');
+    drawFile(el);
+  }
+  el?.scrollIntoView({ block: 'start' });
+});
+
+diffMain.addEventListener('click', (e) => {
+  const h = e.target.closest('[data-fold]');
+  if (h === null) {
+    return;
+  }
+  const el = h.closest('.dfile');
+  el.classList.toggle('shut');
+  if (!el.classList.contains('shut')) {
+    drawFile(el);
+  }
+});
+
+diffSeg.addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-val]');
+  if (b === null) {
+    return;
+  }
+  diffMode = b.dataset.val;
+  try {
+    localStorage.setItem('diffMode', diffMode);
+  } catch {
+    // private mode or blocked storage: just this visit
+  }
+  placeDiffSeg();
+  for (const el of diffMain.querySelectorAll('.dfile')) {
+    drawFile(el);
+  }
+});
+
+diffDlg.addEventListener('close', () => {
+  diffDlg.classList.remove('in');
+  hiAdd?.clear();
+  hiDel?.clear();
+  diffMain.replaceChildren();
+  diffData = null;
+});
+
+for (const el of diffDlg.querySelectorAll('[data-close]')) {
+  el.addEventListener('click', () => {
+    diffDlg.close();
+  });
+}
 
 refresh();
 setInterval(refresh, 3000);

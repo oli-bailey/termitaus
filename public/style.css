@@ -730,3 +730,55 @@ dialog.modal.popdlg {
 @keyframes pix-edit9 { 0%,68%,94%,100% { opacity:.1 } 70% { opacity:1 } 76%,80% { opacity:.7 } 86% { opacity:1 } }
 .dotbox { position:relative; flex:none; width:16px; height:16px; }
 .dotbox .pix { --s:16px; position:absolute; inset:0; transition:opacity .35s; } .dotbox .pix.out { opacity:0; }
+
+/* ---------- Changes: a diff, laid out like a GitHub pull request's Files changed ---------- */
+:root { --dadd:#e6ffec; --daddn:#ccffd8; --daddw:#abf2bc; --ddel:#ffebe9; --ddeln:#ffd7d5; --ddelw:rgb(255 129 130 / .4); --dhunk:#ddf4ff; --dempty:#f6f8fa; --daddfg:#1a7f37; --ddelfg:#cf222e; }
+@media (prefers-color-scheme: dark) { :root { --dadd:rgb(46 160 67 / .15); --daddn:rgb(63 185 80 / .3); --daddw:rgb(46 160 67 / .4); --ddel:rgb(248 81 73 / .1); --ddeln:rgb(248 81 73 / .3); --ddelw:rgb(248 81 73 / .4); --dhunk:rgb(56 139 253 / .12); --dempty:rgb(255 255 255 / .025); --daddfg:#3fb950; --ddelfg:#f85149; } }
+dialog.modal#diffDlg { max-width:none; width:calc(100vw - 32px); }
+#diffDlg .panel { height:calc(100vh - 32px); max-height:none; overflow:hidden; }
+#diffDlg header { display:flex; align-items:center; gap:12px; flex-wrap:wrap; padding:14px 16px 12px; border-bottom:1px solid var(--line); }
+#diffDlg header h2 { font-size:15px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } #diffDlg header .dsum { margin-top:2px; }
+.dsum { color:var(--mute); font-size:13px; font-variant-numeric:tabular-nums; }
+.dsum b, .dfiles b, .dcount b { font-weight:600; } .da { color:var(--daddfg); } .dd { color:var(--ddelfg); }
+.dwrap { flex:1; min-height:0; display:grid; grid-template-columns:minmax(200px, 280px) 1fr; }
+@media (max-width:900px) { .dwrap { grid-template-columns:1fr; } .dfiles, #diffSeg { display:none; } }
+.dfiles { overflow:auto; border-right:1px solid var(--line); padding:8px; font-size:13px; }
+.dfiles a { display:flex; align-items:center; gap:8px; padding:5px 8px; border-radius:6px; color:var(--fg); text-decoration:none; }
+.dfiles a:hover { background:var(--bg); }
+.dfiles .nm { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.dfiles .nm i { font-style:normal; color:var(--mute); }
+.dst { flex:none; width:15px; height:15px; border-radius:4px; display:grid; place-items:center; font:700 9.5px/1 ui-monospace, monospace; color:#fff; background:var(--mute); }
+.dst.added { background:var(--daddfg); } .dst.deleted { background:var(--ddelfg); } .dst.modified { background:#9a6700; } .dst.renamed { background:#0969da; }
+.dmain { overflow:auto; padding:12px 16px 40px; display:flex; flex-direction:column; gap:12px; }
+.dfile { border:1px solid var(--line); border-radius:8px; background:var(--card); }
+.dhead { position:sticky; top:-12px; z-index:2; display:flex; align-items:center; gap:8px; padding:7px 10px; background:var(--card); border-bottom:1px solid var(--line); border-radius:8px 8px 0 0; font-size:13px; cursor:pointer; user-select:none; }
+.dfile.shut .dhead { border-bottom:0; border-radius:8px; }
+.dhead .chev { width:14px; color:var(--mute); transition:transform .15s; } .dfile.shut .chev { transform:rotate(-90deg); }
+.dhead .p { font:12.5px ui-monospace, monospace; overflow-wrap:anywhere; } .dhead .p i { font-style:normal; color:var(--mute); }
+.dhead .grow { flex:1; }
+.dtag { font-size:11px; padding:0 6px; border-radius:10px; border:1px solid var(--line); color:var(--mute); white-space:nowrap; }
+.wipdot { flex:none; display:inline-block; width:7px; height:7px; border-radius:50%; background:var(--you); vertical-align:1px; }
+.dtag.wip { color:var(--you); border-color:color-mix(in srgb, var(--you) 40%, transparent); }
+.dcount { font:12px ui-monospace, monospace; white-space:nowrap; }
+.dbar { display:inline-flex; gap:1px; margin-left:6px; vertical-align:-1px; } .dbar s { width:8px; height:8px; border-radius:1.5px; background:var(--line); } .dbar s.a { background:var(--daddfg); } .dbar s.d { background:var(--ddelfg); }
+.dnote { padding:14px; color:var(--mute); font-size:13px; text-align:center; }
+.dbody { overflow:hidden; border-radius:0 0 8px 8px; } .dfile.shut .dbody { display:none; }
+table.dt { width:100%; border-collapse:collapse; table-layout:fixed; font:12px/20px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; tab-size:4; }
+.dt col.n { width:52px; }
+.dt td { padding:0; vertical-align:top; }
+.dt td.n { padding:0 10px; text-align:right; color:var(--mute); user-select:none; opacity:.8; }
+.dt td.c { position:relative; padding:0 12px 0 22px; white-space:pre-wrap; overflow-wrap:anywhere; }
+.dt td.c::before { position:absolute; left:8px; color:var(--mute); user-select:none; }
+.dt td.c.add::before { content:"+"; color:var(--daddfg); } .dt td.c.del::before { content:"−"; color:var(--ddelfg); }
+.dt .add { background:var(--dadd); } .dt td.n.add { background:var(--daddn); color:var(--fg); }
+.dt .del { background:var(--ddel); } .dt td.n.del { background:var(--ddeln); color:var(--fg); }
+.dt .e { background:var(--dempty); }
+.dt.split td.n + td.c + td.n { border-left:1px solid var(--line); }
+.dt tr.hunk td { background:var(--dhunk); color:var(--mute); padding:2px 12px; }
+::highlight(dadd) { background-color:var(--daddw); } ::highlight(ddel) { background-color:var(--ddelw); }
+
+/* Changes: the Split/Unified segmented control. */
+.seg { position:relative; display:inline-flex; padding:2px; border:1px solid var(--line); border-radius:8px; background:var(--bg); }
+.seg .thumb { position:absolute; top:2px; bottom:2px; border-radius:6px; background:var(--card); border:1px solid var(--line); transition:left .18s ease, width .18s ease; }
+.seg button { position:relative; z-index:1; border:0; background:none; padding:4px 10px; font-size:12.5px; color:var(--mute); }
+.seg button.on { color:var(--fg); }
