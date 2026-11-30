@@ -168,6 +168,7 @@ body.boarding .board {
   margin-bottom: 8px;
   display: flex;
   flex-direction: column;
+  cursor: pointer;
   transition: border-color 0.15s;
 }
 
@@ -210,16 +211,19 @@ body.boarding .board {
   box-shadow: inset 0 0 0 1.5px var(--mute);
 }
 
-.colhead .dot.building {
+.colhead .dot.building,
+.pop .dot.building {
   background: var(--work);
   animation: pulse 1.2s infinite;
 }
 
-.colhead .dot.merged {
+.colhead .dot.merged,
+.pop .dot.merged {
   background: var(--merged);
 }
 
-.colhead .dot.deleted {
+.colhead .dot.deleted,
+.pop .dot.deleted {
   background: var(--mute);
   opacity: 0.4;
 }
@@ -258,13 +262,6 @@ body.boarding .board {
   text-overflow: ellipsis;
   white-space: nowrap;
   max-width: 100%;
-}
-
-.start {
-  margin-top: 8px;
-  align-self: flex-end;
-  font-size: 12.5px;
-  padding: 4px 10px;
 }
 
 .row {
@@ -376,6 +373,118 @@ dialog.modal.in .panel {
   font-size: 13px;
 }
 
+dialog.modal.popdlg {
+  max-width: min(780px, calc(100vw - 32px));
+}
+
+.pop .pophead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pop .pophead .title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.pop .chat {
+  display: flex;
+  flex-direction: column;
+  height: min(58vh, 560px);
+}
+
+.pop .thread {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+}
+
+.pop .compose {
+  flex: none;
+}
+
+.thread {
+  max-height: 486px;
+  overflow: auto;
+  padding: 8px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.bubble {
+  max-width: 85%;
+  padding: 6px 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  background: var(--bg);
+  white-space: pre-wrap;
+}
+
+.bubble.me {
+  align-self: flex-end;
+  background: var(--fg);
+  color: var(--bg);
+}
+
+.bubble.dashboard {
+  align-self: flex-end;
+  background: none;
+  border: 1px dashed var(--line);
+  color: var(--mute);
+}
+
+.typing {
+  align-self: flex-start;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 4px 2px;
+}
+
+.typing .activity {
+  margin-left: 6px;
+}
+
+.chat {
+  overflow: hidden;
+}
+
+.compose {
+  position: relative;
+  z-index: 1;
+  margin: 0 10px;
+}
+
+.compose textarea {
+  display: block;
+  min-height: 0;
+  resize: none;
+  line-height: 20px;
+  padding: 7px 12px;
+  border-radius: 10px;
+  width: calc(100% - 74px);
+  max-height: 262px;
+  overflow-y: auto;
+}
+
+.compose .send {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 64px;
+  height: 36px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   dialog.modal .panel,
   dialog.modal::backdrop {
@@ -436,6 +545,27 @@ dialog.modal.in .panel {
     padding-left: 14px;
     padding-right: 14px;
   }
+
+  .bubble {
+    max-width: 92%;
+  }
+
+  .panel footer.row {
+    justify-content: flex-end;
+    gap: 8px;
+  }
+
+  .panel footer > .grow:empty {
+    display: none;
+  }
+
+  .panel footer > [data-close]:first-child {
+    margin-right: auto;
+  }
+
+  .pop .chat {
+    height: min(52dvh, 560px);
+  }
 }
 
 @media (max-width: 640px) and (orientation: portrait) {
@@ -445,6 +575,18 @@ dialog.modal.in .panel {
     grid-auto-columns: auto;
     scroll-snap-type: none;
     overflow-x: visible;
+  }
+}
+
+@media (max-height: 500px) and (orientation: landscape) {
+  .panel {
+    max-height: calc(100dvh - 16px);
+  }
+
+  .pop .chat {
+    height: calc(100dvh - 130px);
+    min-height: 140px;
+    flex-shrink: 0;
   }
 }
 

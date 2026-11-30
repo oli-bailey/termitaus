@@ -294,7 +294,7 @@ const server = http.createServer(async (req, res) => {
         const messages = task.sessionId === null
           ? []
           : agent.readTranscript({ worktree: task.folder ?? '', sessionId: task.sessionId });
-        sendJson(res, 200, { messages, busy: state.busy, queued: state.queue.length });
+        sendJson(res, 200, { messages, busy: state.busy, queued: state.queue });
         return;
       }
       if (req.method === 'POST') {

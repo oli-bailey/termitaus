@@ -10,7 +10,7 @@ const http = require('node:http');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'termitaus-test-'));
 process.env.TERMITAUS_DIR = dir;
 
-const { server, HOST, sendMessage } = require('../server.js');
+const { server, HOST, sendMessage, chatState } = require('../server.js');
 
 /** @type {number} */
 let port = 0;
@@ -180,6 +180,19 @@ test('chat messages queue one at a time, in order', async () => {
   assert.deepEqual(sendMessage({ task, text: 'two', run }), { queued: true });
   await new Promise((resolve) => setTimeout(resolve, 50));
   assert.deepEqual(order, ['start one', 'end one', 'start two', 'end two']);
+});
+
+test('GET chat returns queued messages as a list', async () => {
+  const created = await post('/api/tasks', { title: 'Queued chat', prompt: 'p' });
+  const task = JSON.parse(created.body);
+  const state = chatState(task.slug);
+  state.busy = true;
+  sendMessage({ task, text: 'first', run: async () => {} });
+  sendMessage({ task, text: 'second', run: async () => {} });
+  const res = await get(`/api/tasks/${task.slug}/chat`);
+  assert.equal(res.status, 200);
+  const data = JSON.parse(res.body);
+  assert.deepEqual(data.queued, ['first', 'second']);
 });
 
 test('PATCH updates a planned task', async () => {
