@@ -51,6 +51,26 @@
       </footer>
     </div>
   </dialog>
+  <dialog class="modal" id="diffDlg" aria-label="Changes">
+    <div class="panel">
+      <header>
+        <div class="grow" style="min-width:0">
+          <h2 id="diffTitle"></h2>
+          <div class="dsum" id="diffSum"></div>
+        </div>
+        <div class="seg text" id="diffSeg">
+          <span class="thumb"></span>
+          <button data-val="split">Split</button>
+          <button data-val="unified">Unified</button>
+        </div>
+        <button data-close autofocus title="Close [esc]">Close</button>
+      </header>
+      <div class="dwrap">
+        <nav class="dfiles" id="diffFiles"></nav>
+        <div class="dmain" id="diffMain"></div>
+      </div>
+    </div>
+  </dialog>
   <script src="/app.js"></script>
 </body>
 </html>
