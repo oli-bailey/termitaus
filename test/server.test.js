@@ -66,6 +66,48 @@ function get(urlPath) {
   });
 }
 
+/**
+ * POST JSON to a path on the test server.
+ * @param {string} urlPath
+ * @param {object} body
+ * @returns {Promise<{ status: number, type: string, body: string }>}
+ */
+function post(urlPath, body) {
+  return new Promise((resolve, reject) => {
+    const data = JSON.stringify(body);
+    const req = http.request(
+      {
+        host: HOST,
+        port,
+        path: urlPath,
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'content-length': Buffer.byteLength(data)
+        }
+      },
+      (res) => {
+        /** @type {string[]} */
+        const chunks = [];
+        res.on('data', (chunk) => {
+          chunks.push(String(chunk));
+        });
+        res.on('end', () => {
+          const type = res.headers['content-type'];
+          resolve({
+            status: res.statusCode ?? 0,
+            type: typeof type === 'string' ? type : '',
+            body: chunks.join('')
+          });
+        });
+      }
+    );
+    req.on('error', reject);
+    req.write(data);
+    req.end();
+  });
+}
+
 test('serves the board at /', async () => {
   const res = await get('/');
   assert.equal(res.status, 200);
@@ -78,4 +120,29 @@ test('serves app.js as JavaScript', async () => {
   assert.equal(res.status, 200);
   assert.match(res.type, /^text\/javascript/);
   assert.match(res.body, /fetch/);
+});
+
+test('reports the activity from a task state file', async () => {
+  const created = await post('/api/tasks', { title: 'Activity task', prompt: 'Run the tests' });
+  assert.equal(created.status, 201);
+  const task = JSON.parse(created.body);
+  const stateDir = path.join(dir, path.basename(process.cwd()), 'state');
+  fs.mkdirSync(stateDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(stateDir, `${task.slug}.json`),
+    JSON.stringify({
+      updatedAt: new Date().toISOString(),
+      working: true,
+      doing: 'running Bash: npm test'
+    })
+  );
+  const res = await get('/api/tasks');
+  assert.equal(res.status, 200);
+  /** @type {{ slug: string, activity?: string }[]} */
+  const tasks = JSON.parse(res.body);
+  const found = tasks.find((t) => t.slug === task.slug);
+  if (found === undefined) {
+    assert.fail('task not in the list');
+  }
+  assert.equal(found.activity, 'Bash npm test');
 });
