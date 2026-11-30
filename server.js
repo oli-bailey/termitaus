@@ -17,6 +17,30 @@ const dataDir = process.env.TERMITAUS_DIR || path.join(os.homedir(), '.termitaus
 const store = new Store(path.basename(process.cwd()), dataDir);
 
 /**
+ * The activity for a task from its state file: the tool name first, so the board
+ * can pick a loader. Null when the task has no state file.
+ * @param {{ slug: string }} task
+ * @returns {?string}
+ */
+function activityOf(task) {
+  const file = path.join(dataDir, store.repoName, 'state', `${task.slug}.json`);
+  let state;
+  try {
+    state = JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch (err) {
+    if (typeof err === 'object' && err !== null && 'code' in err && err.code === 'ENOENT') {
+      return null;
+    }
+    throw err;
+  }
+  const doing = typeof state.doing === 'string' ? state.doing : '';
+  if (doing.startsWith('running ')) {
+    return doing.slice(8).replace(': ', ' ');
+  }
+  return 'thinking';
+}
+
+/**
  * @param {import('node:http').IncomingMessage} req
  * @returns {Promise<string>}
  */
@@ -87,7 +111,11 @@ const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url ?? '/', `http://${HOST}`);
     if (req.method === 'GET' && url.pathname === '/api/tasks') {
-      sendJson(res, 200, store.list());
+      const tasks = store.list().map((task) => {
+        const activity = activityOf(task);
+        return activity === null ? task : { ...task, activity };
+      });
+      sendJson(res, 200, tasks);
       return;
     }
     if (req.method === 'POST' && url.pathname === '/api/tasks') {

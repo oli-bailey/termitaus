@@ -6,19 +6,42 @@
   <title>Termitaus board</title>
   <link rel="stylesheet" href="/style.css">
 </head>
-<body>
-  <header>
-    <h1>Termitaus</h1>
-    <form id="new-task">
-      <label for="title">Title</label>
-      <input id="title" name="title" required>
-      <label for="prompt">Prompt</label>
-      <textarea id="prompt" name="prompt" rows="3" required></textarea>
-      <button type="submit">New task</button>
-    </form>
+<body class="boarding">
+  <main>
+    <div id="top" class="row">
+      <div class="grow">
+        <h1 class="brand">Termitaus <span>Agent board</span></h1>
+      </div>
+      <button class="primary" id="newOpen">+ New task</button>
+    </div>
     <p id="error" hidden></p>
-  </header>
-  <main id="board"></main>
+    <div id="board"></div>
+  </main>
+  <dialog class="modal" id="newDlg">
+    <form id="new-task">
+      <div class="panel">
+        <header>
+          <h2>New task</h2>
+        </header>
+        <div class="body">
+          <div class="field">
+            <label for="title">Title</label>
+            <input id="title" name="title" required>
+          </div>
+          <div class="field">
+            <label for="prompt">Prompt</label>
+            <textarea id="prompt" name="prompt" rows="3" required></textarea>
+          </div>
+        </div>
+        <p class="dmsg" id="addMsg"></p>
+        <footer class="row">
+          <button type="button" data-close>Close</button>
+          <span class="grow" style="min-width:0"></span>
+          <button class="primary" type="submit">New task</button>
+        </footer>
+      </div>
+    </form>
+  </dialog>
   <script src="/app.js"></script>
 </body>
 </html>

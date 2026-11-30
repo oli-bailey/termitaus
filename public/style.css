@@ -5,6 +5,7 @@
   --mute: #666;
   --line: #e3e3e3;
   --work: #2563eb;
+  --you: #d97706;
   --idle: #16a34a;
   --bad: #dc2626;
   --merged: #7c3aed;
@@ -25,6 +26,10 @@
   box-sizing: border-box;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 body {
   margin: 0;
   font: 14px/1.45 system-ui, sans-serif;
@@ -32,156 +37,547 @@ body {
   color: var(--fg);
 }
 
-header {
-  padding: 16px 20px;
-  border-bottom: 1px solid var(--line);
+main {
+  max-width: none;
 }
 
-header h1 {
-  margin: 0 0 12px;
-  font-size: 20px;
+main > *:not(#board, #top, .filters) {
+  max-width: 1068px;
+  margin-left: auto;
+  margin-right: auto;
 }
 
-#new-task {
-  display: grid;
-  gap: 8px;
-  max-width: 640px;
+body.boarding main > *:not(#board, #top, .filters) {
+  width: 100%;
 }
 
-#new-task label {
+body.boarding main {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 0;
+}
+
+#top {
+  padding: 0 16px;
+  margin-bottom: 16px;
+}
+
+.brand {
+  margin: 0;
+  font-size: 34px;
+  line-height: 1.1;
+  letter-spacing: -0.025em;
+  font-weight: 700;
+}
+
+.brand span {
+  display: block;
+  margin-top: 3px;
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: -0.005em;
+  line-height: 1.3;
   color: var(--mute);
-  font-weight: bold;
 }
 
-#new-task input,
-#new-task textarea {
+button {
   font: inherit;
-  padding: 8px 10px;
+  font-size: 13px;
+  padding: 6px 12px;
+  border-radius: 7px;
   border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--card);
-  color: var(--fg);
-}
-
-#new-task button,
-.start {
-  font: inherit;
-  font-weight: bold;
-  padding: 8px 14px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
   background: var(--card);
   color: var(--fg);
   cursor: pointer;
 }
 
-#new-task button {
-  justify-self: start;
+button:hover {
+  border-color: var(--mute);
+}
+
+button.primary {
+  background: var(--fg);
+  color: var(--bg);
+  border-color: var(--fg);
 }
 
 #error {
-  margin: 8px 0 0;
+  margin: 8px 16px 0;
   color: var(--bad);
+  font-size: 13px;
+  white-space: pre-wrap;
 }
 
 #board {
+  flex: 1;
   display: flex;
-  gap: 16px;
-  align-items: flex-start;
-  overflow-x: auto;
-  padding: 16px 20px 24px;
+  flex-direction: column;
+  padding: 0 16px;
 }
 
-.column {
-  flex: 0 0 380px;
+.board {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 380px;
+  gap: 14px;
+  overflow-x: auto;
+  align-items: start;
+  padding: 24px 32px 32px;
+  margin: -16px -32px -24px;
+}
+
+body.boarding .board {
+  flex: 1;
+  margin-bottom: 0;
+}
+
+.col {
   background: color-mix(in srgb, var(--line) 35%, transparent);
   border-radius: 12px;
-  padding: 12px;
+  padding: 10px;
+  min-height: 110px;
 }
 
-.column h2 {
-  margin: 0 0 10px;
+.colhead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 4px 10px;
+  font-weight: 600;
   font-size: 13px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--mute);
 }
 
-.cards {
-  display: grid;
-  gap: 12px;
+.colhead .n {
+  color: var(--mute);
+  font-weight: 500;
+}
+
+.col .none {
+  color: var(--mute);
+  font-size: 12.5px;
+  padding: 4px 4px 8px;
+  text-align: center;
 }
 
 .card {
   background: var(--card);
   border: 1px solid var(--line);
   border-radius: 10px;
-  padding: 14px 16px;
+  padding: 10px 12px;
+  margin-bottom: 8px;
+  display: flex;
+  flex-direction: column;
+  transition: border-color 0.15s;
 }
 
-.card h3 {
-  margin: 0 0 8px;
-  font-size: 15px;
+.card:hover {
+  border-color: var(--mute);
 }
 
-.prompt {
-  margin: 0 0 10px;
-  color: var(--mute);
-}
-
-.pill {
-  display: inline-flex;
-  align-items: center;
+.card .top {
+  display: flex;
   gap: 6px;
-  font-size: 12px;
-  font-weight: bold;
-  border: 1px solid var(--line);
-  border-radius: 99px;
-  padding: 2px 10px;
+  align-items: flex-start;
 }
 
-.pill::before {
-  content: '';
+.card .title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-weight: 600;
+  font-size: 13.5px;
+  line-height: 18px;
+}
+
+.card .when {
+  margin-left: auto;
+  font-size: 11.5px;
+  color: var(--mute);
+  white-space: nowrap;
+  line-height: 18px;
+}
+
+.dot {
   width: 8px;
   height: 8px;
   border-radius: 50%;
+  background: var(--mute);
 }
 
-.pill-planned::before {
-  border: 1px solid var(--mute);
+.colhead .dot.planned {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--mute);
 }
 
-.pill-building::before {
+.colhead .dot.building {
   background: var(--work);
+  animation: pulse 1.2s infinite;
 }
 
-.pill-merged::before {
+.colhead .dot.merged {
   background: var(--merged);
 }
 
-.pill-deleted {
-  color: var(--mute);
-}
-
-.pill-deleted::before {
+.colhead .dot.deleted {
   background: var(--mute);
   opacity: 0.4;
 }
 
-.start {
-  background: var(--work);
-  border-color: var(--work);
-  color: #fff;
+@keyframes pulse {
+  50% {
+    opacity: 0.3;
+  }
 }
 
-@media (max-width: 900px) {
+.prompt {
+  margin: 8px 0 0;
+  color: var(--mute);
+  font-size: 12.5px;
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.card > .activity {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px solid var(--line);
+}
+
+.activity {
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+  color: var(--mute);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.start {
+  margin-top: 8px;
+  align-self: flex-end;
+  font-size: 12.5px;
+  padding: 4px 10px;
+}
+
+.row {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.grow {
+  flex: 1;
+  min-width: 200px;
+}
+
+input,
+textarea {
+  font: inherit;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--fg);
+}
+
+textarea {
+  min-height: 70px;
+  resize: vertical;
+}
+
+dialog.modal {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--fg);
+  max-width: min(680px, calc(100vw - 32px));
+  width: 100%;
+  overflow: visible;
+}
+
+dialog.modal::backdrop {
+  background: rgba(10, 10, 12, 0.35);
+  backdrop-filter: blur(0);
+  opacity: 0;
+  transition: opacity 0.28s ease, backdrop-filter 0.28s ease;
+}
+
+dialog.modal.in::backdrop {
+  opacity: 1;
+  backdrop-filter: blur(6px);
+}
+
+.panel {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.22), 0 2px 8px rgba(0, 0, 0, 0.08);
+  max-height: calc(100vh - 64px);
+  display: flex;
+  flex-direction: column;
+  opacity: 0;
+  transform: translateY(14px) scale(0.97);
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+dialog.modal.in .panel {
+  opacity: 1;
+  transform: none;
+  transition: opacity 0.32s cubic-bezier(0.16, 1, 0.3, 1), transform 0.42s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.panel header {
+  padding: 16px 20px 0;
+}
+
+.panel header h2 {
+  margin: 0;
+  color: var(--fg);
+  font-size: 16px;
+}
+
+.panel .body {
+  padding: 14px 20px;
+  overflow: auto;
+  display: grid;
+  gap: 10px;
+}
+
+.panel footer {
+  padding: 12px 20px 16px;
+  border-top: 1px solid var(--line);
+}
+
+.dmsg {
+  padding: 0 20px 12px;
+}
+
+.dmsg:empty {
+  display: none;
+}
+
+.field {
+  display: grid;
+  gap: 5px;
+}
+
+.field > label {
+  font-weight: 600;
+  font-size: 13px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.modal .panel,
+  dialog.modal::backdrop {
+    transition: none;
+  }
+}
+
+@media (max-width: 640px) {
+  main {
+    padding: 12px 10px 40px;
+  }
+
+  #top,
   #board {
-    flex-direction: column;
+    padding: 0;
+  }
+
+  #top {
+    margin-bottom: 16px !important;
+  }
+
+  .brand {
+    font-size: 26px;
+  }
+
+  .brand span {
+    font-size: 13px;
+  }
+
+  #error {
+    margin: 8px 10px 0;
+  }
+
+  .board {
+    grid-auto-columns: calc(100vw - 56px);
+    scroll-snap-type: x mandatory;
+    scroll-padding: 0 10px;
+    padding: 16px 10px 24px;
+    margin: -8px -10px -16px;
+  }
+
+  .card {
+    padding: 12px;
+  }
+
+  dialog.modal {
+    max-width: calc(100vw - 16px);
+  }
+
+  .panel {
+    max-height: calc(100dvh - 16px);
+  }
+
+  .panel header,
+  .panel .body,
+  .panel footer,
+  .dmsg {
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+}
+
+@media (max-width: 640px) and (orientation: portrait) {
+  .board {
+    grid-auto-flow: row;
+    grid-template-columns: 100%;
+    grid-auto-columns: auto;
+    scroll-snap-type: none;
     overflow-x: visible;
   }
-
-  .column {
-    flex: none;
-    width: 100%;
-  }
 }
+
+/* 3x3 pixel-grid loaders.
+   Markup: <span class="pix orbit"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>  (always 9 <i>, row by row)
+   Agent tools: search fetch fire run spawn edit.
+   Size: --s (whole grid). Colour: blue, darker in light mode so it reads on white.
+   Cells: --gap (space between cells, as a fraction of --s: 0 = touching, .15 = big gaps; default .065) and
+   --r (corner rounding, 0 = square, 1 = circle; default .5). Both inherit, so set them on .pix or on any parent. */
+.pix { --s:14px; display:inline-grid; grid-template-columns:repeat(3,1fr); width:var(--s); height:var(--s); flex:none;
+  gap:calc(var(--s) * var(--gap, .065));
+  color:#1d6fd1; filter:drop-shadow(0 0 calc(var(--s)*.08) currentColor); }
+@media (prefers-color-scheme: dark) { .pix { color:#9ccbf0 } }
+.pix i { background:currentColor; border-radius:calc(var(--r, .5) * 50%); opacity:0; animation:1s linear infinite; }
+@media (prefers-reduced-motion:reduce) { .pix, .pix i { animation:none !important } .pix i { opacity:.85 } }
+
+/* orbit: a comet runs clockwise round the ring, its tail fading behind it; the centre glows steadily. */
+.orbit i { animation-name:pix-orbit; animation-duration:1s; animation-timing-function:ease-out }
+.orbit i:nth-child(2) { animation-delay:-.875s } .orbit i:nth-child(3) { animation-delay:-.75s }  .orbit i:nth-child(6) { animation-delay:-.625s }
+.orbit i:nth-child(9) { animation-delay:-.5s }   .orbit i:nth-child(8) { animation-delay:-.375s } .orbit i:nth-child(7) { animation-delay:-.25s }
+.orbit i:nth-child(4) { animation-delay:-.125s }
+.orbit i:nth-child(5) { animation:none; opacity:.35 }
+@keyframes pix-orbit { 0% { opacity:.12 } 6% { opacity:1 } 20% { opacity:.6 } 40% { opacity:.25 } 55%,100% { opacity:.12 } }
+
+/* sweep: the middle row fills left to right, then empties left to right. */
+.sweep i:nth-child(n+4):nth-child(-n+6) { animation-name:pix-sweep; animation-duration:.65s }
+.sweep i:nth-child(4) { animation-delay:-.078s } .sweep i:nth-child(6) { animation-delay:-.52s }
+@keyframes pix-sweep { 0%,100% { opacity:.05 } 10% { opacity:.18 } 15% { opacity:.45 } 20% { opacity:.83 } 25% { opacity:.91 }
+  30%,65% { opacity:1 } 70% { opacity:.82 } 75% { opacity:.5 } 80% { opacity:.3 } 85% { opacity:.05 } }
+
+/* breathe: one solid square fades out, rests dark, fades back in and holds. */
+.breathe i { animation-name:pix-breathe; animation-duration:1.205s }
+@keyframes pix-breathe { 0%,100% { opacity:.84 } 5% { opacity:.5 } 10% { opacity:.22 } 15% { opacity:.17 } 20% { opacity:.05 }
+  25%,32% { opacity:0 } 35% { opacity:.06 } 40% { opacity:.12 } 45% { opacity:.36 } 50% { opacity:.78 } 55% { opacity:.95 } 60%,95% { opacity:.98 } }
+
+/* ripple: centre, then edges, then corners light and fade, so rings pulse outwards. */
+.ripple i { animation-name:pix-ripple-k; animation-duration:.9s }
+.ripple i:nth-child(even) { animation-name:pix-ripple-e }
+.ripple i:nth-child(5) { animation-name:pix-ripple-c }
+@keyframes pix-ripple-k { 0%,100% { opacity:.7 } 5% { opacity:.88 } 10% { opacity:.89 } 15%,30% { opacity:.96 } 40% { opacity:.92 }
+  45% { opacity:.8 } 50% { opacity:.69 } 55% { opacity:.38 } 60% { opacity:.27 } 65%,75% { opacity:.21 } 85% { opacity:.3 } 90% { opacity:.42 } 95% { opacity:.62 } }
+@keyframes pix-ripple-e { 0%,10% { opacity:.97 } 15% { opacity:.95 } 20% { opacity:.84 } 25% { opacity:.71 } 30% { opacity:.55 } 35% { opacity:.43 }
+  40% { opacity:.34 } 45% { opacity:.27 } 50% { opacity:.18 } 55% { opacity:.15 } 60% { opacity:.22 } 65% { opacity:.29 } 70% { opacity:.61 }
+  75% { opacity:.8 } 80% { opacity:.89 } 85% { opacity:.94 } 90%,100% { opacity:.96 } }
+@keyframes pix-ripple-c { 0%,100% { opacity:.76 } 5% { opacity:.68 } 10% { opacity:.67 } 15% { opacity:.59 } 20% { opacity:.51 } 25% { opacity:.39 }
+  30% { opacity:.35 } 35% { opacity:.47 } 40% { opacity:.6 } 45% { opacity:.76 } 50% { opacity:.87 } 55% { opacity:.91 } 60%,65% { opacity:.92 }
+  70% { opacity:.94 } 75%,80% { opacity:.95 } 85% { opacity:.91 } 90% { opacity:.84 } 95% { opacity:.82 } }
+
+/* scan: cells go out one by one in reading order, then come back in the same order. */
+.scan i { animation-name:pix-scan; animation-duration:.65s; animation-timing-function:ease-in-out }
+.scan i:nth-child(1) { animation-delay:-.575s } .scan i:nth-child(2) { animation-delay:-.526s } .scan i:nth-child(3) { animation-delay:-.461s }
+.scan i:nth-child(4) { animation-delay:-.455s } .scan i:nth-child(5) { animation-delay:-.407s } .scan i:nth-child(6) { animation-delay:-.365s }
+.scan i:nth-child(7) { animation-delay:-.365s } .scan i:nth-child(8) { animation-delay:-.300s } .scan i:nth-child(9) { animation-delay:-.243s }
+@keyframes pix-scan { 0%,100% { opacity:.5 } 5% { opacity:.3 } 12% { opacity:.18 } 25% { opacity:.15 } 33% { opacity:.3 } 37% { opacity:.5 }
+  42% { opacity:.8 } 48%,88% { opacity:1 } 95% { opacity:.8 } }
+
+/* search (grep, glob): a 2x2 lens slides round the four quadrants, pausing on each. The centre is always under it. */
+.search i { animation-duration:1.6s; animation-timing-function:ease-in-out }
+.search i:nth-child(odd) { animation-name:pix-search-k }
+.search i:nth-child(even) { animation-name:pix-search-e }
+.search i:nth-child(5) { animation-name:none; opacity:1 }
+.search i:nth-child(3), .search i:nth-child(6) { animation-delay:-1.2s }
+.search i:nth-child(9), .search i:nth-child(8) { animation-delay:-.8s }
+.search i:nth-child(7), .search i:nth-child(4) { animation-delay:-.4s }
+@keyframes pix-search-k { 0%,21% { opacity:1 } 29%,92% { opacity:.12 } 100% { opacity:1 } }
+@keyframes pix-search-e { 0%,46% { opacity:1 } 54%,92% { opacity:.12 } 100% { opacity:1 } }
+
+/* fetch (web): data drips down the three columns at different times, like packets arriving. */
+.fetch i { animation-name:pix-fetch; animation-duration:1.2s; animation-timing-function:ease-out }
+.fetch i:nth-child(4) { animation-delay:-1.06s } .fetch i:nth-child(7) { animation-delay:-.92s }
+.fetch i:nth-child(2) { animation-delay:-.72s }  .fetch i:nth-child(5) { animation-delay:-.58s } .fetch i:nth-child(8) { animation-delay:-.44s }
+.fetch i:nth-child(3) { animation-delay:-.96s }  .fetch i:nth-child(6) { animation-delay:-.82s } .fetch i:nth-child(9) { animation-delay:-.68s }
+@keyframes pix-fetch { 0% { opacity:.1 } 8% { opacity:1 } 40%,100% { opacity:.1 } }
+
+/* fire: flames lick upward. Each column runs at its own speed with two flares per cycle, so it never quite repeats;
+   the bottom row burns hottest and the top row only catches the tips. */
+.fire i { animation-name:pix-fire; animation-timing-function:ease-out }
+.fire i:nth-child(-n+3) { --lo:.05; --hi:.6 } .fire i:nth-child(n+4):nth-child(-n+6) { --lo:.15; --hi:.85 } .fire i:nth-child(n+7) { --lo:.45; --hi:1 }
+.fire i:nth-child(3n+1) { animation-duration:calc(.62s * var(--slow,1)) } .fire i:nth-child(3n+2) { animation-duration:calc(.5s * var(--slow,1)) } .fire i:nth-child(3n) { animation-duration:calc(.56s * var(--slow,1)) }
+.fire i:nth-child(4) { animation-delay:calc(-.55s * var(--slow,1)) } .fire i:nth-child(1) { animation-delay:calc(-.48s * var(--slow,1)) }
+.fire i:nth-child(8) { animation-delay:calc(-.3s * var(--slow,1)) }  .fire i:nth-child(5) { animation-delay:calc(-.23s * var(--slow,1)) } .fire i:nth-child(2) { animation-delay:calc(-.16s * var(--slow,1)) }
+.fire i:nth-child(9) { animation-delay:calc(-.18s * var(--slow,1)) } .fire i:nth-child(6) { animation-delay:calc(-.11s * var(--slow,1)) } .fire i:nth-child(3) { animation-delay:calc(-.04s * var(--slow,1)) }
+@keyframes pix-fire { 0%,30%,50%,80%,100% { opacity:var(--lo) } 8%,58% { opacity:var(--hi) } }
+
+/* run (bash): a ">" prompt with a blinking cursor at the bottom right. The prompt pulses gently. */
+.run i:nth-child(1), .run i:nth-child(5), .run i:nth-child(7) { animation-name:pix-run-p; animation-duration:1.8s; animation-timing-function:ease-in-out }
+.run i:nth-child(5) { animation-delay:-1.68s } .run i:nth-child(7) { animation-delay:-1.56s }
+.run i:nth-child(9) { animation-name:pix-run-c; animation-duration:.9s; animation-timing-function:step-end }
+@keyframes pix-run-p { 0%,100% { opacity:.75 } 15% { opacity:1 } 50% { opacity:.6 } }
+@keyframes pix-run-c { 0% { opacity:1 } 55% { opacity:.08 } }
+
+/* spawn (subagents): the centre splits through the top and bottom edges into two dots at opposite corners, they chase
+   each other one lap clockwise round the ring with fading trails, and drop back into the centre from the edges.
+   Every move, splitting out and chasing alike, takes 0.15s. Keyframes are generated from that path: 1.85s loop, 0.2s trail. */
+.spawn i { animation-duration:1.85s }
+.spawn i:nth-child(1) { animation-name:pix-spawn1 }
+@keyframes pix-spawn1 { 0% { opacity:0.08 } 36.2% { opacity:0.08 } 37.8% { opacity:1 } 45.9% { opacity:1 } 56.8% { opacity:0.08 } 68.6% { opacity:0.08 } 70.3% { opacity:1 } 78.4% { opacity:1 } 89.2% { opacity:0.08 } 100% { opacity:0.08 } }
+.spawn i:nth-child(2) { animation-name:pix-spawn2 }
+@keyframes pix-spawn2 { 0% { opacity:0.08 } 11.9% { opacity:0.08 } 13.5% { opacity:1 } 21.6% { opacity:1 } 32.4% { opacity:0.08 } 44.3% { opacity:0.08 } 45.9% { opacity:1 } 54.1% { opacity:1 } 64.9% { opacity:0.08 } 76.8% { opacity:0.08 } 78.4% { opacity:1 } 86.5% { opacity:1 } 97.3% { opacity:0.08 } 100% { opacity:0.08 } }
+.spawn i:nth-child(3) { animation-name:pix-spawn3 }
+@keyframes pix-spawn3 { 0% { opacity:0.08 } 20% { opacity:0.08 } 21.6% { opacity:1 } 29.7% { opacity:1 } 40.5% { opacity:0.08 } 52.4% { opacity:0.08 } 54.1% { opacity:1 } 62.2% { opacity:1 } 73% { opacity:0.08 } 100% { opacity:0.08 } }
+.spawn i:nth-child(4) { animation-name:pix-spawn4 }
+@keyframes pix-spawn4 { 0% { opacity:0.08 } 28.1% { opacity:0.08 } 29.7% { opacity:1 } 37.8% { opacity:1 } 48.6% { opacity:0.08 } 60.5% { opacity:0.08 } 62.2% { opacity:1 } 70.3% { opacity:1 } 81.1% { opacity:0.08 } 100% { opacity:0.08 } }
+.spawn i:nth-child(5) { animation-name:pix-spawn5 }
+@keyframes pix-spawn5 { 0% { opacity:1 } 13.5% { opacity:1 } 24.3% { opacity:0.08 } 84.9% { opacity:0.08 } 86.5% { opacity:1 } 100% { opacity:1 } }
+.spawn i:nth-child(6) { animation-name:pix-spawn6 }
+@keyframes pix-spawn6 { 0% { opacity:0.08 } 28.1% { opacity:0.08 } 29.7% { opacity:1 } 37.8% { opacity:1 } 48.6% { opacity:0.08 } 60.5% { opacity:0.08 } 62.2% { opacity:1 } 70.3% { opacity:1 } 81.1% { opacity:0.08 } 100% { opacity:0.08 } }
+.spawn i:nth-child(7) { animation-name:pix-spawn7 }
+@keyframes pix-spawn7 { 0% { opacity:0.08 } 20% { opacity:0.08 } 21.6% { opacity:1 } 29.7% { opacity:1 } 40.5% { opacity:0.08 } 52.4% { opacity:0.08 } 54.1% { opacity:1 } 62.2% { opacity:1 } 73% { opacity:0.08 } 100% { opacity:0.08 } }
+.spawn i:nth-child(8) { animation-name:pix-spawn8 }
+@keyframes pix-spawn8 { 0% { opacity:0.08 } 11.9% { opacity:0.08 } 13.5% { opacity:1 } 21.6% { opacity:1 } 32.4% { opacity:0.08 } 44.3% { opacity:0.08 } 45.9% { opacity:1 } 54.1% { opacity:1 } 64.9% { opacity:0.08 } 76.8% { opacity:0.08 } 78.4% { opacity:1 } 86.5% { opacity:1 } 97.3% { opacity:0.08 } 100% { opacity:0.08 } }
+.spawn i:nth-child(9) { animation-name:pix-spawn9 }
+@keyframes pix-spawn9 { 0% { opacity:0.08 } 36.2% { opacity:0.08 } 37.8% { opacity:1 } 45.9% { opacity:1 } 56.8% { opacity:0.08 } 68.6% { opacity:0.08 } 70.3% { opacity:1 } 78.4% { opacity:1 } 89.2% { opacity:0.08 } 100% { opacity:0.08 } }
+
+/* edit (write, edit): cells type in one by one in reading order, flash as if saved, then clear. */
+.edit i { animation-duration:2.4s; animation-timing-function:ease-out }
+.edit i:nth-child(1) { animation-name:pix-edit1 }
+.edit i:nth-child(2) { animation-name:pix-edit2 }
+.edit i:nth-child(3) { animation-name:pix-edit3 }
+.edit i:nth-child(4) { animation-name:pix-edit4 }
+.edit i:nth-child(5) { animation-name:pix-edit5 }
+.edit i:nth-child(6) { animation-name:pix-edit6 }
+.edit i:nth-child(7) { animation-name:pix-edit7 }
+.edit i:nth-child(8) { animation-name:pix-edit8 }
+.edit i:nth-child(9) { animation-name:pix-edit9 }
+@keyframes pix-edit1 { 0%,4%,94%,100% { opacity:.1 } 6% { opacity:1 } 12%,80% { opacity:.7 } 86% { opacity:1 } }
+@keyframes pix-edit2 { 0%,12%,94%,100% { opacity:.1 } 14% { opacity:1 } 20%,80% { opacity:.7 } 86% { opacity:1 } }
+@keyframes pix-edit3 { 0%,20%,94%,100% { opacity:.1 } 22% { opacity:1 } 28%,80% { opacity:.7 } 86% { opacity:1 } }
+@keyframes pix-edit4 { 0%,28%,94%,100% { opacity:.1 } 30% { opacity:1 } 36%,80% { opacity:.7 } 86% { opacity:1 } }
+@keyframes pix-edit5 { 0%,36%,94%,100% { opacity:.1 } 38% { opacity:1 } 44%,80% { opacity:.7 } 86% { opacity:1 } }
+@keyframes pix-edit6 { 0%,44%,94%,100% { opacity:.1 } 46% { opacity:1 } 52%,80% { opacity:.7 } 86% { opacity:1 } }
+@keyframes pix-edit7 { 0%,52%,94%,100% { opacity:.1 } 54% { opacity:1 } 60%,80% { opacity:.7 } 86% { opacity:1 } }
+@keyframes pix-edit8 { 0%,60%,94%,100% { opacity:.1 } 62% { opacity:1 } 68%,80% { opacity:.7 } 86% { opacity:1 } }
+@keyframes pix-edit9 { 0%,68%,94%,100% { opacity:.1 } 70% { opacity:1 } 76%,80% { opacity:.7 } 86% { opacity:1 } }
+.dotbox { position:relative; flex:none; width:16px; height:16px; }
+.dotbox .pix { --s:16px; position:absolute; inset:0; transition:opacity .35s; } .dotbox .pix.out { opacity:0; }
