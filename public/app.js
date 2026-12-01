@@ -336,13 +336,23 @@ function renderThread(data) {
   for (const msg of data.messages) {
     const b = document.createElement('div');
     b.className = msg.role === 'user' ? 'bubble me' : 'bubble';
-    b.textContent = msg.text.trim();
+    if (msg.role === 'user') {
+      b.textContent = msg.text.trim();
+    } else {
+      const md = document.createElement('div');
+      md.className = 'md';
+      md.append(...renderMd(msg.text));
+      b.appendChild(md);
+    }
     thread.appendChild(b);
   }
   for (const text of data.queued) {
     const b = document.createElement('div');
     b.className = 'bubble dashboard';
-    b.textContent = text.trim();
+    const md = document.createElement('div');
+    md.className = 'md';
+    md.append(...renderMd(text));
+    b.appendChild(md);
     thread.appendChild(b);
   }
   if (data.busy) {
