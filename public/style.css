@@ -492,6 +492,7 @@ dialog.modal.askdlg {
   background: none;
   border: 1px dashed var(--line);
   color: var(--mute);
+  white-space: pre-wrap;
 }
 
 .bubble .md { font-size: 13px; }

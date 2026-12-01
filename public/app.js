@@ -349,10 +349,7 @@ function renderThread(data) {
   for (const text of data.queued) {
     const b = document.createElement('div');
     b.className = 'bubble dashboard';
-    const md = document.createElement('div');
-    md.className = 'md';
-    md.append(...renderMd(text));
-    b.appendChild(md);
+    b.textContent = text.trim();
     thread.appendChild(b);
   }
   if (data.busy) {
