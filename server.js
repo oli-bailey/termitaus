@@ -11,6 +11,7 @@ const { Store, StoreError } = require('./lib/store.js');
 const git = require('./lib/git.js');
 const agent = require('./lib/agent.js');
 const rules = require('./lib/rules.js');
+const records = require('./lib/records.js');
 
 /** @typedef {import('./lib/types.js').Task} Task */
 
@@ -419,6 +420,35 @@ const server = http.createServer(async (req, res) => {
       }
       const config = git.readRepoConfig(process.cwd());
       sendJson(res, 200, git.diff({ repoDir: process.cwd(), main: config.main || 'main', branch: task.branch }));
+      return;
+    }
+    const recordsMatch = url.pathname.match(/^\/api\/tasks\/([^/]+)\/records(?:\/(.+))?$/);
+    if (req.method === 'GET' && recordsMatch) {
+      const slug = recordsMatch[1];
+      const file = recordsMatch[2];
+      const task = store.get(slug);
+      if (task === null) {
+        sendJson(res, 404, { error: 'no such task' });
+        return;
+      }
+      if (file === undefined) {
+        sendJson(res, 200, records.readRecords({ worktree: task.folder ?? '', slug }));
+        return;
+      }
+      if (!['log.md', 'decisions.md', 'prompts.md', 'task.md'].includes(file)) {
+        sendJson(res, 404, { error: 'not found' });
+        return;
+      }
+      const text = records.readRecordFile({ worktree: task.folder ?? '', slug, file });
+      if (text === null) {
+        sendJson(res, 404, { error: 'not found' });
+        return;
+      }
+      res.writeHead(200, {
+        'content-type': 'text/markdown; charset=utf-8',
+        'content-length': Buffer.byteLength(text)
+      });
+      res.end(text);
       return;
     }
     const mergeMatch = url.pathname.match(/^\/api\/tasks\/([^/]+)\/merge$/);

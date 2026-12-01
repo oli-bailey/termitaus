@@ -130,12 +130,42 @@ test('claude argv starts a session on agentaus with the settings and the bridge'
     '--permission-mode',
     'acceptEdits',
     '--allowedTools',
+    'Bash(git add:*)',
+    '--allowedTools',
+    'PowerShell(git add:*)',
+    '--allowedTools',
+    'Bash(git commit:*)',
+    '--allowedTools',
+    'PowerShell(git commit:*)',
+    '--allowedTools',
+    'Bash(git status:*)',
+    '--allowedTools',
+    'PowerShell(git status:*)',
+    '--allowedTools',
+    'Bash(git diff:*)',
+    '--allowedTools',
+    'PowerShell(git diff:*)',
+    '--allowedTools',
+    'Bash(git log:*)',
+    '--allowedTools',
+    'PowerShell(git log:*)',
+    '--allowedTools',
     'Bash(npm test:*)',
     '--allowedTools',
     'Read',
     '--output-format',
     'json'
   ]);
+});
+
+test('buildArgv always allows the git tools and dedupes the repo tools', () => {
+  const plain = buildArgv({ sessionId: 'abc-123', settings: 'C:/settings.json', brief: 'b' });
+  const plainTools = plain.filter((arg, i) => plain[i - 1] === '--allowedTools');
+  assert.ok(plainTools.includes('Bash(git commit:*)'));
+  assert.ok(plainTools.includes('PowerShell(git commit:*)'));
+  const repo = buildArgv({ sessionId: 'abc-123', settings: 'C:/settings.json', brief: 'b', allowedTools: ['Bash(git commit:*)'] });
+  const repoTools = repo.filter((arg, i) => repo[i - 1] === '--allowedTools');
+  assert.equal(repoTools.filter((t) => t === 'Bash(git commit:*)').length, 1);
 });
 
 test('a later turn resumes the session', () => {

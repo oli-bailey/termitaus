@@ -216,6 +216,44 @@ test('diff of an unknown task is 404', async () => {
   assert.equal(res.status, 404);
 });
 
+test('records of an unknown task is 404', async () => {
+  const res = await get('/api/tasks/no-such-task/records');
+  assert.equal(res.status, 404);
+});
+
+test('records of a planned task are empty and a single file is 404', async () => {
+  const created = await post('/api/tasks', { title: 'Planned records', prompt: 'p' });
+  const task = JSON.parse(created.body);
+  const pair = await get(`/api/tasks/${task.slug}/records`);
+  assert.equal(pair.status, 200);
+  assert.deepEqual(JSON.parse(pair.body), { log: '', decisions: '' });
+  const one = await get(`/api/tasks/${task.slug}/records/log.md`);
+  assert.equal(one.status, 404);
+});
+
+test('records serve the task files as markdown', async () => {
+  const { slug, worktree } = await makeBuildingTask('Records files');
+  fs.mkdirSync(path.join(worktree, 'notes', 'tasks', slug), { recursive: true });
+  fs.writeFileSync(path.join(worktree, 'notes', 'tasks', slug, 'log.md'), '# Log\n\ndid the work\n');
+  fs.writeFileSync(path.join(worktree, 'notes', 'tasks', slug, 'decisions.md'), 'chose X\n');
+  const pair = await get(`/api/tasks/${slug}/records`);
+  assert.equal(pair.status, 200);
+  assert.deepEqual(JSON.parse(pair.body), { log: '# Log\n\ndid the work\n', decisions: 'chose X\n' });
+  const one = await get(`/api/tasks/${slug}/records/log.md`);
+  assert.equal(one.status, 200);
+  assert.match(one.type, /^text\/markdown/);
+  assert.equal(one.body, '# Log\n\ndid the work\n');
+});
+
+test('a missing or disallowed record file is 404', async () => {
+  const { slug, worktree } = await makeBuildingTask('Records missing');
+  fs.mkdirSync(path.join(worktree, 'notes', 'tasks', slug), { recursive: true });
+  const missing = await get(`/api/tasks/${slug}/records/prompts.md`);
+  assert.equal(missing.status, 404);
+  const escape = await get(`/api/tasks/${slug}/records/../../package.json`);
+  assert.equal(escape.status, 404);
+});
+
 test('chat messages queue one at a time, in order', async () => {
   /** @type {string[]} */
   const order = [];
