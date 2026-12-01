@@ -96,6 +96,7 @@ function ask(title, text, okLabel) {
     askDlg.addEventListener('close', onClose);
     askDlg.showModal();
     askDlg.classList.add('in');
+    popDlg.classList.add('under');
   });
 }
 
@@ -300,7 +301,7 @@ async function refresh() {
 
 /**
  * The open pop-up's state.
- * @type {{ slug: string, thread: ?HTMLElement, input: ?HTMLTextAreaElement, titleInput: ?HTMLInputElement, promptInput: ?HTMLTextAreaElement, note: ?HTMLElement, chat: ?HTMLElement, records: ?HTMLElement, last: string, lastRec: ?string, timer: ?number } | null}
+ * @type {{ slug: string, thread: ?HTMLElement, input: ?HTMLTextAreaElement, titleInput: ?HTMLInputElement, promptInput: ?HTMLTextAreaElement, note: ?HTMLElement, chat: ?HTMLElement, records: ?HTMLElement, cap: ?HTMLElement, last: string, lastRec: ?string, timer: ?number } | null}
  */
 let pop = null;
 
@@ -428,6 +429,10 @@ function showPopTab() {
   }
   pop.chat.classList.toggle('off', popMode !== 'chat');
   pop.records.classList.toggle('off', popMode === 'chat');
+  pop.cap.hidden = popMode === 'chat';
+  pop.cap.textContent = popMode === 'chat'
+    ? ''
+    : `notes/tasks/${pop.slug}/${popMode}.md · ${popMode === 'log' ? 'what the agent did, in order' : 'choices worth explaining, and why'}`;
   pop.lastRec = null;
 }
 
@@ -633,7 +638,7 @@ function renderMd(src) {
  * @param {object} task
  */
 function openPop(task) {
-  pop = { slug: task.slug, thread: null, input: null, titleInput: null, promptInput: null, note: null, chat: null, records: null, last: '', lastRec: null };
+  pop = { slug: task.slug, thread: null, input: null, titleInput: null, promptInput: null, note: null, chat: null, records: null, cap: null, last: '', lastRec: null };
   popBody.replaceChildren();
   popActs.replaceChildren();
   if (task.status === 'planned') {
@@ -744,12 +749,15 @@ function openPop(task) {
     const md = document.createElement('div');
     md.className = 'md';
     records.appendChild(md);
-    popBody.append(head, chat, records);
+    const cap = document.createElement('p');
+    cap.className = 'caption';
+    popBody.append(head, cap, chat, records);
 
     pop.thread = thread;
     pop.input = ta;
     pop.chat = chat;
     pop.records = records;
+    pop.cap = cap;
 
     if (task.status === 'building') {
       const note = document.createElement('p');
@@ -981,6 +989,7 @@ for (const el of popDlg.querySelectorAll('[data-close]')) {
 
 askDlg.addEventListener('close', () => {
   askDlg.classList.remove('in');
+  popDlg.classList.remove('under');
 });
 
 for (const el of askDlg.querySelectorAll('[data-close]')) {
