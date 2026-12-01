@@ -1033,6 +1033,22 @@ const DIFF_STATUS = { A: 'added', M: 'modified', D: 'deleted' };
  * Open a task's Changes view.
  * @param {object} task
  */
+/**
+ * Split a path at its last slash: the folder part (grey) in an <i>, the file name after it.
+ * @param {HTMLElement} el
+ * @param {string} path
+ */
+function splitPath(el, path) {
+  const k = path.lastIndexOf('/');
+  if (k >= 0) {
+    const i = document.createElement('i');
+    i.textContent = path.slice(0, k + 1);
+    el.append(i, path.slice(k + 1));
+  } else {
+    el.textContent = path;
+  }
+}
+
 async function openDiff(task) {
   const seq = ++diffSeq;
   diffTitle.textContent = `Changes in “${task.title}”`;
@@ -1060,7 +1076,7 @@ async function openDiff(task) {
   const del = r.files.reduce((s, x) => s + (x.removed || 0), 0);
   diffSum.replaceChildren();
   if (r.files.length) {
-    diffSum.append(`${r.files.length} ${r.files.length === 1 ? 'file' : 'files'} changed, `);
+    diffSum.append(`${r.files.length} ${r.files.length === 1 ? 'file' : 'files'} · `);
     const ba = document.createElement('b');
     ba.className = 'da';
     ba.textContent = `+${add}`;
@@ -1087,12 +1103,14 @@ async function openDiff(task) {
     const a = document.createElement('a');
     a.href = '#';
     a.dataset.i = String(i);
+    a.title = `${x.status[0].toUpperCase()}${x.status.slice(1)} ${x.path}`;
     const dst = document.createElement('span');
     dst.className = `dst ${DIFF_STATUS[x.status] || ''}`;
     dst.textContent = x.status[0].toUpperCase();
+    dst.title = `${x.status[0].toUpperCase()}${x.status.slice(1)} ${x.path}`;
     const nm = document.createElement('span');
     nm.className = 'nm';
-    nm.textContent = x.path;
+    splitPath(nm, x.path);
     const count = document.createElement('span');
     count.className = 'dcount';
     const ba = document.createElement('b');
@@ -1125,9 +1143,10 @@ async function openDiff(task) {
     const dst2 = document.createElement('span');
     dst2.className = `dst ${DIFF_STATUS[x.status] || ''}`;
     dst2.textContent = x.status[0].toUpperCase();
+    dst2.title = `${x.status[0].toUpperCase()}${x.status.slice(1)} ${x.path}`;
     const p = document.createElement('span');
     p.className = 'p';
-    p.textContent = x.path;
+    splitPath(p, x.path);
     const grow = document.createElement('span');
     grow.className = 'grow';
     const count2 = document.createElement('span');
@@ -1139,6 +1158,21 @@ async function openDiff(task) {
     bd2.className = 'dd';
     bd2.textContent = `−${x.removed || 0}`;
     count2.append(ba2, ' ', bd2);
+    const t = (x.added || 0) + (x.removed || 0);
+    const g = t ? Math.round((x.added || 0) / t * 5) : 0;
+    const r = t ? Math.min(5 - g, Math.ceil((x.removed || 0) / t * 5)) : 0;
+    const bar = document.createElement('span');
+    bar.className = 'dbar';
+    for (let k = 0; k < 5; k++) {
+      const s = document.createElement('s');
+      if (k < g) {
+        s.className = 'a';
+      } else if (k < g + r) {
+        s.className = 'd';
+      }
+      bar.appendChild(s);
+    }
+    count2.append(bar);
     head.append(chev, dst2, p, grow, count2);
     const body = document.createElement('div');
     body.className = 'dbody';
@@ -1175,9 +1209,9 @@ function parsePatch(patch) {
     if (m === null) {
       continue;
     }
-    const hunk = { ctx: m[5].trim(), raw, lines: [] };
     let o = Number(m[1]);
     let n = Number(m[3]);
+    const hunk = { ctx: m[5].trim(), raw, o, n, lines: [] };
     for (i++; i < lines.length; i++) {
       const l = lines[i];
       if (l.startsWith('diff --git ') || l.startsWith('@@ ')) {
@@ -1185,9 +1219,7 @@ function parsePatch(patch) {
         break;
       }
       if (l.startsWith('\\')) {
-        hunk.lines.push([' ', o, n, l.slice(1)]);
-        o++;
-        n++;
+        continue;
       } else if (l.startsWith('-')) {
         hunk.lines.push(['-', o, null, l.slice(1)]);
         o++;
@@ -1240,7 +1272,8 @@ function drawFile(el) {
     tr.className = 'hunk';
     const td = document.createElement('td');
     td.colSpan = split ? 4 : 3;
-    td.textContent = h.raw;
+    const ctx = h.ctx ? ` ${h.ctx}` : '';
+    td.textContent = `@@ −${h.o === 0 ? h.n : h.o} +${h.n} @@${ctx}`;
     tr.appendChild(td);
     table.appendChild(tr);
     const runs = changeRuns(h);
