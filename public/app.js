@@ -1521,6 +1521,13 @@ diffSeg.addEventListener('click', (e) => {
   }
 });
 
+// Redraw when the window crosses the 900px breakpoint: narrow screens always draw unified.
+matchMedia('(max-width: 900px)').addEventListener('change', () => {
+  for (const el of diffMain.querySelectorAll('.dfile')) {
+    drawFile(el);
+  }
+});
+
 diffDlg.addEventListener('close', () => {
   diffDlg.classList.remove('in');
   hiAdd?.clear();
