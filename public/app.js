@@ -300,9 +300,23 @@ async function refresh() {
 
 /**
  * The open pop-up's state.
- * @type {{ slug: string, thread: ?HTMLElement, input: ?HTMLTextAreaElement, titleInput: ?HTMLInputElement, promptInput: ?HTMLTextAreaElement, note: ?HTMLElement, last: string, timer: ?number } | null}
+ * @type {{ slug: string, thread: ?HTMLElement, input: ?HTMLTextAreaElement, titleInput: ?HTMLInputElement, promptInput: ?HTMLTextAreaElement, note: ?HTMLElement, chat: ?HTMLElement, records: ?HTMLElement, last: string, lastRec: ?string, timer: ?number } | null}
  */
 let pop = null;
+
+/** The pop-up's Chat | Log | Decisions segmented control. */
+let popSeg = null;
+
+/** Chat, log or decisions, remembered per browser. */
+let popMode = 'chat';
+try {
+  const saved = localStorage.getItem('popMode');
+  if (saved === 'chat' || saved === 'log' || saved === 'decisions') {
+    popMode = saved;
+  }
+} catch {
+  // private mode or blocked storage: keep the default
+}
 
 /**
  * Rebuild the pop-up's thread from chat data. The loader is kept across
@@ -352,6 +366,10 @@ async function refreshPop() {
   if (pop === null) {
     return;
   }
+  if (popMode !== 'chat') {
+    await refreshRecords();
+    return;
+  }
   const res = await fetch(`/api/tasks/${encodeURIComponent(pop.slug)}/chat`);
   if (!res.ok) {
     return;
@@ -372,11 +390,250 @@ async function refreshPop() {
 }
 
 /**
+ * Refresh the open pop-up's Log or Decisions panel. Only redraws when the
+ * file's text changed, so the scroll position holds while the agent works.
+ */
+async function refreshRecords() {
+  const res = await fetch(`/api/tasks/${encodeURIComponent(pop.slug)}/records`);
+  if (!res.ok) {
+    return;
+  }
+  const data = await res.json();
+  const text = popMode === 'log' ? data.log : data.decisions;
+  if (typeof text !== 'string' || text === pop.lastRec) {
+    return;
+  }
+  pop.lastRec = text;
+  const md = pop.records.querySelector('.md');
+  md.replaceChildren();
+  md.classList.toggle('empty', text.trim() === '');
+  if (text.trim() === '') {
+    const p = document.createElement('p');
+    p.className = 'empty';
+    p.textContent = popMode === 'log'
+      ? 'No log yet. The agent writes what it did here as it works.'
+      : 'No decisions yet. The agent writes the choices worth remembering here, with the reason.';
+    md.appendChild(p);
+    return;
+  }
+  md.append(...renderMd(text));
+}
+
+/**
+ * Show the pop-up's current tab: the chat, or the Log/Decisions records panel.
+ */
+function showPopTab() {
+  if (pop.chat === null) {
+    return;
+  }
+  pop.chat.classList.toggle('off', popMode !== 'chat');
+  pop.records.classList.toggle('off', popMode === 'chat');
+  pop.lastRec = null;
+}
+
+/**
+ * Render one Markdown line's inline spans (code, bold, italics, http(s) links)
+ * into text and element nodes. Everything is textContent, never innerHTML.
+ * @param {string} t
+ * @returns {Node[]}
+ */
+function inlineNodes(t) {
+  const out = [];
+  const re = /`([^`]+)`|\*\*([^*]+)\*\*|\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)|\*([^*\n]+)\*(?!\w)/g;
+  let last = 0;
+  let m;
+  while ((m = re.exec(t)) !== null) {
+    if (m[1] !== undefined) {
+      if (m.index > last) {
+        out.push(document.createTextNode(t.slice(last, m.index)));
+      }
+      const code = document.createElement('code');
+      code.textContent = m[1];
+      out.push(code);
+      last = re.lastIndex;
+    } else if (m[2] !== undefined) {
+      if (m.index > last) {
+        out.push(document.createTextNode(t.slice(last, m.index)));
+      }
+      const strong = document.createElement('strong');
+      strong.textContent = m[2];
+      out.push(strong);
+      last = re.lastIndex;
+    } else if (m[3] !== undefined) {
+      if (m.index > last) {
+        out.push(document.createTextNode(t.slice(last, m.index)));
+      }
+      const a = document.createElement('a');
+      a.href = m[4];
+      a.target = '_blank';
+      a.rel = 'noopener';
+      a.textContent = m[3];
+      out.push(a);
+      last = re.lastIndex;
+    } else {
+      const before = m.index > 0 ? t[m.index - 1] : '';
+      if (before === '' || (before !== '*' && !/\w/.test(before))) {
+        if (m.index > last) {
+          out.push(document.createTextNode(t.slice(last, m.index)));
+        }
+        const em = document.createElement('em');
+        em.textContent = m[5];
+        out.push(em);
+        last = re.lastIndex;
+      } else {
+        if (m.index > last) {
+          out.push(document.createTextNode(t.slice(last, m.index + 1)));
+        }
+        last = m.index + 1;
+        re.lastIndex = last;
+      }
+    }
+  }
+  if (last < t.length) {
+    out.push(document.createTextNode(t.slice(last)));
+  }
+  return out;
+}
+
+/**
+ * Render Markdown into block elements: headings, paragraphs, bullet and
+ * numbered lists, fenced code, blockquotes, tables and rules, with the
+ * inline spans above. The agent wrote these files, so nothing is innerHTML.
+ * @param {string} src
+ * @returns {HTMLElement[]}
+ */
+function renderMd(src) {
+  const lines = String(src ?? '').replace(/\r\n/g, '\n').split('\n');
+  const out = [];
+  for (let i = 0; i < lines.length; ) {
+    const l = lines[i];
+    const open = l.match(/^\s{0,3}(`{3,}|~{3,})/);
+    if (open) {
+      const f = open[1];
+      const code = [];
+      let depth = 0;
+      i++;
+      for (; i < lines.length; code.push(lines[i++])) {
+        const m = lines[i].match(/^\s*(`{3,}|~{3,})\s*(\S*)/);
+        if (!m || m[1][0] !== f[0] || m[1].length < f.length) {
+          continue;
+        }
+        if (m[2]) {
+          depth++;
+        } else if (depth) {
+          depth--;
+        } else {
+          break;
+        }
+      }
+      const pre = document.createElement('pre');
+      const codeEl = document.createElement('code');
+      codeEl.textContent = code.join('\n');
+      pre.appendChild(codeEl);
+      out.push(pre);
+      i++;
+      continue;
+    }
+    if (/^#{1,6}\s/.test(l)) {
+      const n = Math.min(4, (l.match(/^#+/) || [''])[0].length);
+      const h = document.createElement(`h${n}`);
+      h.append(...inlineNodes(l.replace(/^#+\s*/, '')));
+      out.push(h);
+      i++;
+      continue;
+    }
+    if (/^\s*(---|\*\*\*)\s*$/.test(l)) {
+      out.push(document.createElement('hr'));
+      i++;
+      continue;
+    }
+    if (/^\s*\|.*\|\s*$/.test(l) && /^\s*\|[\s:|-]+\|\s*$/.test(lines[i + 1] || '')) {
+      const cells = (r) => r.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
+      const head = cells(l);
+      i += 2;
+      const rows = [];
+      while (i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i])) {
+        rows.push(cells(lines[i++]));
+      }
+      const table = document.createElement('table');
+      const tr = document.createElement('tr');
+      for (const c of head) {
+        const th = document.createElement('th');
+        th.append(...inlineNodes(c));
+        tr.appendChild(th);
+      }
+      table.appendChild(tr);
+      for (const r of rows) {
+        const tr2 = document.createElement('tr');
+        for (const c of r) {
+          const td = document.createElement('td');
+          td.append(...inlineNodes(c));
+          tr2.appendChild(td);
+        }
+        table.appendChild(tr2);
+      }
+      out.push(table);
+      continue;
+    }
+    if (/^\s*([-*+]|\d+[.)])\s+/.test(l)) {
+      const ordered = /^\s*\d/.test(l);
+      const items = [];
+      while (i < lines.length && (/^\s*([-*+]|\d+[.)])\s+/.test(lines[i]) || (/^\s{2,}\S/.test(lines[i]) && items.length))) {
+        if (/^\s*([-*+]|\d+[.)])\s+/.test(lines[i])) {
+          items.push(lines[i].replace(/^\s*([-*+]|\d+[.)])\s+/, ''));
+        } else {
+          items[items.length - 1] += ' ' + lines[i].trim();
+        }
+        i++;
+      }
+      const list = document.createElement(ordered ? 'ol' : 'ul');
+      for (const t of items) {
+        const li = document.createElement('li');
+        li.append(...inlineNodes(t));
+        list.appendChild(li);
+      }
+      out.push(list);
+      continue;
+    }
+    if (/^>\s?/.test(l)) {
+      const q = [];
+      while (i < lines.length && /^>\s?/.test(lines[i])) {
+        q.push(lines[i++].replace(/^>\s?/, ''));
+      }
+      const bq = document.createElement('blockquote');
+      bq.append(...inlineNodes(q.join(' ')));
+      out.push(bq);
+      continue;
+    }
+    if (!l.trim()) {
+      i++;
+      continue;
+    }
+    const p = [];
+    while (i < lines.length && lines[i].trim() && !/^(\s{0,3}(```|~~~)|#{1,6}\s|>|\s*([-*+]|\d+[.)])\s+|\s*\|)/.test(lines[i])) {
+      p.push(lines[i++]);
+    }
+    if (!p.length) {
+      p.push(lines[i++]);
+    }
+    const para = document.createElement('p');
+    for (let k = 0; k < p.length; k++) {
+      if (k > 0) {
+        para.appendChild(document.createElement('br'));
+      }
+      para.append(...inlineNodes(p[k]));
+    }
+    out.push(para);
+  }
+  return out;
+}
+
+/**
  * Open a task's pop-up.
  * @param {object} task
  */
 function openPop(task) {
-  pop = { slug: task.slug, thread: null, input: null, titleInput: null, promptInput: null, note: null, last: '' };
+  pop = { slug: task.slug, thread: null, input: null, titleInput: null, promptInput: null, note: null, chat: null, records: null, last: '', lastRec: null };
   popBody.replaceChildren();
   popActs.replaceChildren();
   if (task.status === 'planned') {
@@ -436,6 +693,21 @@ function openPop(task) {
     title.textContent = task.title;
     head.appendChild(title);
 
+    const seg = document.createElement('div');
+    seg.className = 'seg text';
+    const thumb = document.createElement('span');
+    thumb.className = 'thumb';
+    seg.appendChild(thumb);
+    for (const [val, label] of [['chat', 'Chat'], ['log', 'Log'], ['decisions', 'Decisions']]) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.dataset.val = val;
+      b.textContent = label;
+      seg.appendChild(b);
+    }
+    head.appendChild(seg);
+    popSeg = seg;
+
     const chat = document.createElement('div');
     chat.className = 'chat';
 
@@ -466,10 +738,18 @@ function openPop(task) {
 
     compose.append(ta, send);
     chat.append(thread, compose);
-    popBody.append(head, chat);
+
+    const records = document.createElement('div');
+    records.className = 'records';
+    const md = document.createElement('div');
+    md.className = 'md';
+    records.appendChild(md);
+    popBody.append(head, chat, records);
 
     pop.thread = thread;
     pop.input = ta;
+    pop.chat = chat;
+    pop.records = records;
 
     if (task.status === 'building') {
       const note = document.createElement('p');
@@ -498,6 +778,24 @@ function openPop(task) {
       });
       popActs.appendChild(mergeBtn);
     }
+
+    seg.addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-val]');
+      if (b === null) {
+        return;
+      }
+      popMode = b.dataset.val;
+      try {
+        localStorage.setItem('popMode', popMode);
+      } catch {
+        // private mode or blocked storage: just this visit
+      }
+      placePopSeg();
+      showPopTab();
+      refreshPop();
+    });
+    showPopTab();
+    requestAnimationFrame(placePopSeg);
 
     refreshPop();
     pop.timer = setInterval(refreshPop, 2000);
@@ -1106,19 +1404,35 @@ function markWords(body) {
 }
 
 /**
- * Slide the segmented control's thumb under the chosen mode.
+ * Slide a segmented control's thumb under the chosen mode.
+ * @param {HTMLElement} seg
+ * @param {string} mode
  */
-function placeDiffSeg() {
-  const on = diffSeg.querySelector(`[data-val="${diffMode}"]`);
-  const thumb = diffSeg.querySelector('.thumb');
+function placeSeg(seg, mode) {
+  const on = seg.querySelector(`[data-val="${mode}"]`);
+  const thumb = seg.querySelector('.thumb');
   if (on === null) {
     return;
   }
   thumb.style.left = `${on.offsetLeft}px`;
   thumb.style.width = `${on.offsetWidth}px`;
-  for (const b of diffSeg.querySelectorAll('button')) {
+  for (const b of seg.querySelectorAll('button')) {
     b.classList.toggle('on', b === on);
   }
+}
+
+/**
+ * Slide the Changes view's thumb under Split or Unified.
+ */
+function placeDiffSeg() {
+  placeSeg(diffSeg, diffMode);
+}
+
+/**
+ * Slide the pop-up's thumb under Chat, Log or Decisions.
+ */
+function placePopSeg() {
+  placeSeg(popSeg, popMode);
 }
 
 diffFiles.addEventListener('click', (e) => {

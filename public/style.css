@@ -388,6 +388,14 @@ dialog.modal.popdlg {
   font-size: 15px;
   font-weight: 600;
   line-height: 1.3;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pop .pophead .seg {
+  margin-left: auto;
 }
 
 .pop .chat {
@@ -404,6 +412,17 @@ dialog.modal.popdlg {
 
 .pop .compose {
   flex: none;
+}
+
+.pop .records {
+  height: min(58vh, 560px);
+  overflow-y: auto;
+  padding: 8px 12px;
+}
+
+.pop .chat.off,
+.pop .records.off {
+  display: none;
 }
 
 #popActs {
@@ -588,6 +607,10 @@ dialog.modal.askdlg {
   .pop .chat {
     height: min(52dvh, 560px);
   }
+
+  .pop .records {
+    height: min(52dvh, 560px);
+  }
 }
 
 @media (max-width: 640px) and (orientation: portrait) {
@@ -606,6 +629,12 @@ dialog.modal.askdlg {
   }
 
   .pop .chat {
+    height: calc(100dvh - 130px);
+    min-height: 140px;
+    flex-shrink: 0;
+  }
+
+  .pop .records {
     height: calc(100dvh - 130px);
     min-height: 140px;
     flex-shrink: 0;
@@ -797,3 +826,31 @@ table.dt { width:100%; border-collapse:collapse; table-layout:fixed; font:12px/2
 .seg .thumb { position:absolute; top:2px; bottom:2px; border-radius:6px; background:var(--card); border:1px solid var(--line); transition:left .18s ease, width .18s ease; }
 .seg button { position:relative; z-index:1; border:0; background:none; padding:4px 10px; font-size:12.5px; color:var(--mute); }
 .seg button.on { color:var(--fg); }
+
+/* The pop-up's Log and Decisions: the reference design's Markdown styles. */
+.md > :first-child { margin-top: 6px; } .md > :last-child { margin-bottom: 6px; }
+.md p, .md ul, .md ol, .md pre, .md blockquote { margin: 6px 0; }
+.md ul, .md ol { padding-left: 20px; } .md li { margin: 2px 0; }
+.md h1, .md h2, .md h3, .md h4 { font-size: 13.5px; margin: 10px 0 4px; }
+.md code { font-family: ui-monospace, monospace; font-size: 12px; background: var(--bg); padding: 1px 4px; border-radius: 4px; }
+.md pre { background: var(--bg); padding: 8px 10px; border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.md pre code { padding: 0; background: none; }
+.md pre { background: var(--card); border: 1px solid var(--line); }
+.md blockquote { border-left: 2px solid var(--line); padding-left: 10px; color: var(--mute); }
+.md table { border-collapse: collapse; margin: 6px 0; } .md td, .md th { border: 1px solid var(--line); padding: 3px 8px; text-align: left; }
+.md hr { border: 0; border-top: 1px solid var(--line); }
+@media (max-width:640px) {
+  .md table { display:block; overflow-x:auto; }
+}
+.pop .records .md.empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+}
+.pop .records .md.empty .empty {
+  color: var(--mute);
+  text-align: center;
+  font-size: 13px;
+  margin: 0;
+}
