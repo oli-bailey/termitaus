@@ -1027,7 +1027,7 @@ try {
 let diffSeq = 0;
 
 /** The status letter's class. */
-const DIFF_STATUS = { A: 'added', M: 'modified', D: 'deleted' };
+const DIFF_STATUS = { A: 'added', M: 'modified', D: 'deleted', R: 'renamed' };
 
 /**
  * Open a task's Changes view.
@@ -1100,14 +1100,15 @@ async function openDiff(task) {
     }
   }
   r.files.forEach((x, i) => {
+    const word = DIFF_STATUS[x.status] || x.status;
     const a = document.createElement('a');
     a.href = '#';
     a.dataset.i = String(i);
-    a.title = `${x.status[0].toUpperCase()}${x.status.slice(1)} ${x.path}`;
+    a.title = `${word[0].toUpperCase()}${word.slice(1)} ${x.path}`;
     const dst = document.createElement('span');
     dst.className = `dst ${DIFF_STATUS[x.status] || ''}`;
     dst.textContent = x.status[0].toUpperCase();
-    dst.title = `${x.status[0].toUpperCase()}${x.status.slice(1)} ${x.path}`;
+    dst.title = `${word[0].toUpperCase()}${word.slice(1)} ${x.path}`;
     const nm = document.createElement('span');
     nm.className = 'nm';
     splitPath(nm, x.path);
@@ -1143,7 +1144,7 @@ async function openDiff(task) {
     const dst2 = document.createElement('span');
     dst2.className = `dst ${DIFF_STATUS[x.status] || ''}`;
     dst2.textContent = x.status[0].toUpperCase();
-    dst2.title = `${x.status[0].toUpperCase()}${x.status.slice(1)} ${x.path}`;
+    dst2.title = `${word[0].toUpperCase()}${word.slice(1)} ${x.path}`;
     const p = document.createElement('span');
     p.className = 'p';
     splitPath(p, x.path);
