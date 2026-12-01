@@ -412,6 +412,21 @@ dialog.modal.popdlg {
   gap: 8px;
 }
 
+dialog.modal.askdlg {
+  max-width: min(420px, calc(100vw - 32px));
+}
+
+#askText {
+  margin: 0;
+}
+
+.mergenote {
+  margin: 0 0 6px;
+  color: var(--bad);
+  font-size: 13px;
+  white-space: pre-wrap;
+}
+
 .thread {
   max-height: 486px;
   overflow: auto;
