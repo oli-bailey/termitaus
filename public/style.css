@@ -478,13 +478,13 @@ dialog.modal.askdlg {
   border-radius: 10px;
   font-size: 13px;
   background: var(--bg);
-  white-space: pre-wrap;
 }
 
 .bubble.me {
   align-self: flex-end;
   background: var(--fg);
   color: var(--bg);
+  white-space: pre-wrap;
 }
 
 .bubble.dashboard {
@@ -492,7 +492,12 @@ dialog.modal.askdlg {
   background: none;
   border: 1px dashed var(--line);
   color: var(--mute);
+  white-space: pre-wrap;
 }
+
+.bubble .md { font-size: 13px; }
+.bubble .md pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.bubble .md code { background: color-mix(in srgb, var(--fg) 8%, transparent); }
 
 .typing {
   align-self: flex-start;
