@@ -225,15 +225,16 @@ test('run spawns claude in the task worktree', async () => {
   assert.deepEqual(reply, { result: 'done', permissionDenials: [] });
 });
 
-test('the brief gives the record file paths under notes/tasks/<slug>', () => {
+test('the brief names both record files and says to update them before every commit', () => {
   const text = brief({
     slug: 'hello-world',
     title: 'Hello World',
     branch: 'task/hello-world',
     worktree: 'C:/worktrees/repo/hello-world'
   });
-  assert.match(text, /notes\/tasks\/hello-world\/log\.md/);
-  assert.match(text, /notes\/tasks\/hello-world\/decisions\.md/);
+  assert.match(text, /log\.md/);
+  assert.match(text, /decisions\.md/);
+  assert.match(text, /update them before every commit/);
   assert.match(text, /notes\/tasks\/hello-world\/prompts\.md/);
 });
 
