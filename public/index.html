@@ -51,6 +51,21 @@
       </footer>
     </div>
   </dialog>
+  <dialog class="modal askdlg" id="askDlg" aria-label="Confirm">
+    <div class="panel">
+      <header>
+        <h2 id="askTitle"></h2>
+      </header>
+      <div class="body">
+        <p id="askText"></p>
+      </div>
+      <footer class="row">
+        <button type="button" data-close>Cancel</button>
+        <span class="grow" style="min-width:0"></span>
+        <button class="primary" type="button" id="askOk">Check and merge</button>
+      </footer>
+    </div>
+  </dialog>
   <dialog class="modal" id="diffDlg" aria-label="Changes">
     <div class="panel">
       <header>

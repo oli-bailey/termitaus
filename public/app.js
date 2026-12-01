@@ -23,6 +23,10 @@ const diffSum = document.getElementById('diffSum');
 const diffSeg = document.getElementById('diffSeg');
 const diffFiles = document.getElementById('diffFiles');
 const diffMain = document.getElementById('diffMain');
+const askDlg = document.getElementById('askDlg');
+const askTitle = document.getElementById('askTitle');
+const askText = document.getElementById('askText');
+const askOk = document.getElementById('askOk');
 
 // Which pixel loader goes with which tool (the first word of the activity). Several = pick one at random.
 // Anything not listed (MCP tools, Read, etc.) gets OTHER.
@@ -63,6 +67,36 @@ async function serverError(res) {
 function showError(text) {
   error.textContent = text;
   error.hidden = false;
+}
+
+/**
+ * Ask a yes/no question in a small dialog.
+ * @param {string} title
+ * @param {string} text
+ * @param {string} okLabel
+ * @returns {Promise<boolean>}
+ */
+function ask(title, text, okLabel) {
+  return new Promise((resolve) => {
+    askTitle.textContent = title;
+    askText.textContent = text;
+    askOk.textContent = okLabel;
+    const onOk = () => {
+      askOk.removeEventListener('click', onOk);
+      askDlg.removeEventListener('close', onClose);
+      askDlg.close();
+      resolve(true);
+    };
+    const onClose = () => {
+      askOk.removeEventListener('click', onOk);
+      askDlg.removeEventListener('close', onClose);
+      resolve(false);
+    };
+    askOk.addEventListener('click', onOk);
+    askDlg.addEventListener('close', onClose);
+    askDlg.showModal();
+    askDlg.classList.add('in');
+  });
 }
 
 /**
@@ -266,7 +300,7 @@ async function refresh() {
 
 /**
  * The open pop-up's state.
- * @type {{ slug: string, thread: ?HTMLElement, input: ?HTMLTextAreaElement, titleInput: ?HTMLInputElement, promptInput: ?HTMLTextAreaElement, last: string, timer: ?number } | null}
+ * @type {{ slug: string, thread: ?HTMLElement, input: ?HTMLTextAreaElement, titleInput: ?HTMLInputElement, promptInput: ?HTMLTextAreaElement, note: ?HTMLElement, last: string, timer: ?number } | null}
  */
 let pop = null;
 
@@ -342,7 +376,7 @@ async function refreshPop() {
  * @param {object} task
  */
 function openPop(task) {
-  pop = { slug: task.slug, thread: null, input: null, titleInput: null, promptInput: null, last: '' };
+  pop = { slug: task.slug, thread: null, input: null, titleInput: null, promptInput: null, note: null, last: '' };
   popBody.replaceChildren();
   popActs.replaceChildren();
   if (task.status === 'planned') {
@@ -437,6 +471,14 @@ function openPop(task) {
     pop.thread = thread;
     pop.input = ta;
 
+    if (task.status === 'building') {
+      const note = document.createElement('p');
+      note.className = 'mergenote';
+      note.hidden = true;
+      compose.prepend(note);
+      pop.note = note;
+    }
+
     const changes = document.createElement('button');
     changes.type = 'button';
     changes.textContent = 'Changes';
@@ -444,6 +486,18 @@ function openPop(task) {
       openDiff(task);
     });
     popActs.appendChild(changes);
+
+    if (task.status === 'building') {
+      const mergeBtn = document.createElement('button');
+      mergeBtn.type = 'button';
+      mergeBtn.className = 'primary';
+      mergeBtn.textContent = 'Check and merge';
+      mergeBtn.title = "Runs the repo's check on this branch and merges it into main locally. Nothing is pushed.";
+      mergeBtn.addEventListener('click', () => {
+        mergeTask(task, mergeBtn);
+      });
+      popActs.appendChild(mergeBtn);
+    }
 
     refreshPop();
     pop.timer = setInterval(refreshPop, 2000);
@@ -518,6 +572,9 @@ async function sendChat() {
   }
   ta.value = '';
   ta.style.height = '';
+  if (pop.note !== null) {
+    pop.note.hidden = true;
+  }
   const res = await fetch(`/api/tasks/${encodeURIComponent(pop.slug)}/chat`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -528,6 +585,68 @@ async function sendChat() {
     return;
   }
   refreshPop();
+}
+
+/**
+ * Fit the compose box to its content, up to its max height.
+ */
+function fitCompose() {
+  const ta = pop.input;
+  ta.style.height = 'auto';
+  ta.style.height = `${Math.min(ta.scrollHeight, 262)}px`;
+}
+
+/**
+ * Check and merge the open building task.
+ * @param {object} task
+ * @param {HTMLButtonElement} btn
+ */
+async function mergeTask(task, btn) {
+  if (!(await ask(`Check and merge “${task.title}”?`, "Runs the repo's check on the branch, then merges it into main locally. Nothing is pushed.", 'Check and merge'))) {
+    return;
+  }
+  btn.disabled = true;
+  btn.textContent = 'Checking…';
+  const note = pop.note;
+  note.hidden = true;
+  let merged = false;
+  let drafted = false;
+  try {
+    const res = await fetch(`/api/tasks/${encodeURIComponent(task.slug)}/merge`, { method: 'POST' });
+    if (!res.ok) {
+      note.textContent = await serverError(res);
+    } else {
+      const r = await res.json();
+      if (r.merged === true) {
+        merged = true;
+      } else if (r.merged === false && r.reason === 'check') {
+        note.textContent = 'The check failed. A message for the agent is ready below.';
+        pop.input.value = r.draft;
+        drafted = true;
+      } else if (r.merged === false && r.reason === 'conflict') {
+        const n = Array.isArray(r.files) ? r.files.length : 0;
+        note.textContent = `Merging conflicts in ${n} ${n === 1 ? 'file' : 'files'}. A message for the agent is ready below.`;
+        pop.input.value = r.draft;
+        drafted = true;
+      } else {
+        note.textContent = 'Unexpected response from the server.';
+      }
+    }
+  } catch {
+    note.textContent = 'Could not reach the server.';
+  }
+  if (merged) {
+    popDlg.close();
+    refresh();
+    return;
+  }
+  if (drafted) {
+    fitCompose();
+    pop.input.focus();
+  }
+  note.hidden = false;
+  btn.disabled = false;
+  btn.textContent = 'Check and merge';
 }
 
 document.getElementById('newOpen').addEventListener('click', () => {
@@ -559,6 +678,16 @@ popDlg.addEventListener('close', () => {
 for (const el of popDlg.querySelectorAll('[data-close]')) {
   el.addEventListener('click', () => {
     popDlg.close();
+  });
+}
+
+askDlg.addEventListener('close', () => {
+  askDlg.classList.remove('in');
+});
+
+for (const el of askDlg.querySelectorAll('[data-close]')) {
+  el.addEventListener('click', () => {
+    askDlg.close();
   });
 }
 
